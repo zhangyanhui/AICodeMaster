@@ -1,14 +1,5 @@
 package com.yohannzhang.aigit.action;
 
-import com.intellij.openapi.fileTypes.StdFileTypes;
-import com.yohannzhang.aigit.handler.CommonMessageGenerator;
-import com.yohannzhang.aigit.service.CommitMessageService;
-import com.yohannzhang.aigit.ui.AIGuiComponent;
-import com.yohannzhang.aigit.ui.CombinedWindowFactory;
-import com.yohannzhang.aigit.constant.Constants;
-import com.yohannzhang.aigit.service.CodeService;
-import com.yohannzhang.aigit.util.CodeUtil;
-import com.yohannzhang.aigit.util.IdeaDialogUtil;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
@@ -21,10 +12,16 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowManager;
+import com.yohannzhang.aigit.constant.Constants;
+import com.yohannzhang.aigit.handler.CommonMessageGenerator;
+import com.yohannzhang.aigit.service.CodeService;
+import com.yohannzhang.aigit.ui.CombinedWindowFactory;
+import com.yohannzhang.aigit.util.CodeUtil;
+import com.yohannzhang.aigit.util.IdeaDialogUtil;
 import org.jetbrains.annotations.NotNull;
 
 public class AddCommentAction extends AnAction {
-//    private final CommonMessageGenerator commonMessageGenerator = new CommonMessageGenerator();
+    //    private final CommonMessageGenerator commonMessageGenerator = new CommonMessageGenerator();
     private static final CodeUtil CODE_UTIL = new CodeUtil();
     private static final String RESULT_BOX_TOOL_WINDOW = "AICodeMaster";
     private final StringBuilder messageBuilder = new StringBuilder();
@@ -41,7 +38,12 @@ public class AddCommentAction extends AnAction {
             return;
         }
 
-        final String selectedText = editor.getSelectionModel().getSelectedText();
+//        final String selectedText = editor.getSelectionModel().getSelectedText();
+        // 获取当前文件代码
+        String selectedText = editor.getDocument().getText();
+
+
+//        final String selectedText =  editor.getDocument().getText();
         if (selectedText == null || selectedText.isEmpty()) {
             showWarningDialog("No code selected!");
             return;
@@ -58,94 +60,26 @@ public class AddCommentAction extends AnAction {
             return;
         }
 
-        toolWindow.show(() -> {});
+        toolWindow.show(() -> {
+        });
         CommonMessageGenerator commonMessageGenerator = new CommonMessageGenerator(project);
         commonMessageGenerator.generate(buildPrompt(selectedText));
 //        processSelectedCode(project, selectedText);
     }
 
-    private void processSelectedCode(Project project, String selectedText) {
-        CodeService codeService = new CodeService();
-        String formattedCode = CODE_UTIL.formatCode(selectedText);
-        String prompt = buildPrompt(formattedCode);
-
-        ProgressManager.getInstance().run(new Task.Backgroundable(project, Constants.TASK_TITLE, true) {
-            @Override
-            public void run(@NotNull ProgressIndicator indicator) {
-                try {
-                    if (codeService.generateByStream()) {
-                        generateCommentMessage(project, codeService, prompt);
-                    }
-                } catch (IllegalArgumentException ex) {
-                    showConfigWarning(project, ex);
-                } catch (Exception ex) {
-                    showError(project, "Error generating commit message: " + ex.getMessage());
-                }
-            }
-        });
-    }
 
     private String buildPrompt(String code) {
-        return "你是一个Java代码注释专家，请根据给定的代码片段，添加注释。要求用中文注释解释关键代码，" +
-                "打印日志的代码不生成注释。方法注释生成在方法上方，代码注释生成在对应代码上方。" +
-                "代码如下：" + code;
+        return "请基于以下 Java 方法生成 JUnit 5 单元测试，并使用 AssertJ 提供的断言方式编写更具可读性的测试逻辑。" +
+                "请覆盖主要业务路径及异常情况。\n\n" +
+                "目标代码如下：\n" + code;
     }
 
-    private void generateCommentMessage(Project project, CodeService codeService, String prompt) throws Exception {
-        messageBuilder.setLength(0);
-//        CombinedWindowFactory combinedWindowFactory = project.getComponent(CombinedWindowFactory.class);
-        ProgressManager.getInstance().run(new Task.Backgroundable(project, Constants.TASK_TITLE, true) {
-            @Override
-            public void run(@NotNull ProgressIndicator indicator) {
-                try {
-                    if (codeService.generateByStream()) {
-                        messageBuilder.setLength(0);
-                        codeService.generateCommitMessageStream(
-                                prompt,
-                                token -> {
-                                    messageBuilder.append(token);
-                                    String fullMarkdown = messageBuilder.toString();
-                                    handleTokenResponse(fullMarkdown);
-                                },
-                                this::handleErrorResponse,
-                                () -> ApplicationManager.getApplication().invokeLater(() -> {
-                                    AIGuiComponent.getInstance(project).getWindowFactory().resetButton();
-                                })
-                        );
-                    }
-                } catch (IllegalArgumentException ex) {
-                    showConfigWarning(project, ex);
-                } catch (Exception ex) {
-                    showError(project, "Error generating commit message: " + ex.getMessage());
-                }
-            }
 
-            private void handleTokenResponse(String token) {
-                ApplicationManager.getApplication().invokeLater(() -> {
-//                    messageBuilder.append(token);
-                    AIGuiComponent.getInstance(project).getWindowFactory().updateResult(messageBuilder.toString());
-                    AIGuiComponent.getInstance(project).getWindowFactory().submitButton();
-                });
-            }
 
-            private void handleErrorResponse(Throwable error) {
-                ApplicationManager.getApplication().invokeLater(() -> {
-                    showError(project, "Error generating commit message: " + error.getMessage());
-                });
-            }
-        });
-    }
 
     private void showWarningDialog(String message) {
         Messages.showMessageDialog(message, "Warning", Messages.getWarningIcon());
     }
 
-    private void showError(Project project, String message) {
-        IdeaDialogUtil.showError(project, message, "Error");
-    }
 
-    private void showConfigWarning(Project project, IllegalArgumentException ex) {
-        IdeaDialogUtil.showWarning(project, ex.getMessage() + "\n ----Please check your module config.",
-                "AI Commit Message Warning");
-    }
 }
