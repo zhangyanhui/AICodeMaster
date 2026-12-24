@@ -118,17 +118,6 @@ main:docs: 更新 README.md 并调整图片引用
 
 - 邮箱：<yohannzhang@qq.com>
 
-## 作者的其他项目，欢迎体验
-
-- 公众号：[诗在盛唐]
-  ![img.png](/images/img.png)
-- 小程序：[诗在盛唐]
-  ![img_2.png](/images/img_2.png)
-- 小程序：[不用上班倒计时]
-  ![img_3.png](/images/img_3.png)
-- 小程序：[模拟手机来电]
-  ![img_5.png](/images/img_5.png)
-
 ## 鸣谢
 
 本项目是在以下开源项目上进行的改造，在此表示感谢：
