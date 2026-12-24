@@ -543,7 +543,13 @@ public final class AcpClient implements AutoCloseable {
                 ? List.of("cmd.exe", "/c", executable, "--version")
                 : List.of(executable, "--version");
         try {
-            Process process = new ProcessBuilder(argv).redirectErrorStream(true).start();
+            ProcessBuilder builder = new ProcessBuilder(argv).redirectErrorStream(true);
+            if (!WINDOWS) {
+                // dsh 的 shebang 是 /usr/bin/env node，IDE 进程的 PATH 里通常没有 node，
+                // 不注入登录 shell 的 PATH 会直接报 "env: node: No such file or directory"
+                builder.environment().put("PATH", buildChildPath(loginShellEnv().get("PATH")));
+            }
+            Process process = builder.start();
             StringBuilder output = new StringBuilder();
             Thread reader = new Thread(() -> {
                 try (BufferedReader reader1 = new BufferedReader(

@@ -24,10 +24,7 @@ import com.intellij.ui.jcef.JBCefJSQuery;
 import com.intellij.util.messages.MessageBusConnection;
 import com.yohannzhang.aigit.acp.AcpClient;
 import com.yohannzhang.aigit.acp.DshRuntime;
-import com.yohannzhang.aigit.agent.DirectAgent;
 import com.yohannzhang.aigit.config.ApiKeySettings;
-import com.yohannzhang.aigit.service.AIService;
-import com.yohannzhang.aigit.service.CommitMessageService;
 import com.yohannzhang.aigit.util.JsonUtil;
 import org.jetbrains.annotations.NotNull;
 
@@ -56,7 +53,6 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -118,8 +114,6 @@ public class WebChatWindowFactory implements ToolWindowFactory {
                 + "dsh 原生命令 /compact /goal /plan /permission /feedback 在 IDE 集成模式（ACP）下不可用";
 
         private static final long PUSH_INTERVAL_MS = 80L;
-        // 流式推送的最小间隔（页面每次重渲染整条消息，太频繁会卡）
-        private static final long STREAM_PUSH_INTERVAL_MS = 60L;
         private static final long PROMPT_TIMEOUT_SECONDS = 600L;
         // 等待用户在页面上点授权按钮的最长时间
         private static final long PERMISSION_TIMEOUT_SECONDS = 300L;
@@ -144,8 +138,6 @@ public class WebChatWindowFactory implements ToolWindowFactory {
         // 流式过程中的思考内容与工具调用
         private StringBuilder streamingThinking;
         private Map<String, JsonObject> streamingTools;
-        // 流式推送节流的时间戳
-        private final AtomicLong lastPushAt = new AtomicLong();
         // 逐字回放：已展示的字符数与回放线程
         private final AtomicInteger revealLimit = new AtomicInteger();
         private volatile Thread revealThread;
@@ -158,8 +150,6 @@ public class WebChatWindowFactory implements ToolWindowFactory {
         private final Runnable settingsListener = this::onSettingsChanged;
         // 头像 data URL 缓存：resource 路径 -> data URL
         private static final Map<String, String> AVATAR_CACHE = new ConcurrentHashMap<>();
-        // 直连模式当前的 agent，用于停止生成
-        private final AtomicReference<DirectAgent> currentAgent = new AtomicReference<>();
         // 本地会话历史（页面只负责展示，数据存在插件侧）
         private final List<JsonObject> sessions = new ArrayList<>();
         // 粘贴进来、尚未随消息发送的图片
@@ -620,14 +610,10 @@ public class WebChatWindowFactory implements ToolWindowFactory {
                 revealLimit.set(0);
                 executeJs("window.__dshSetStreaming && window.__dshSetStreaming(true)");
                 try {
-                    if (ApiKeySettings.getInstance().isDirectChat()) {
-                        generateDirect(question, answer, assistantId, indicator);
-                    } else {
-                        AcpClient client = ensureClient();
-                        String sessionId = ensureSession(client);
-                        // 会话上下文由 dsh 自己维护，这里只传当前问题（含图片）
-                        client.prompt(sessionId, question, currentImages(), PROMPT_TIMEOUT_SECONDS);
-                    }
+                    AcpClient client = ensureClient();
+                    String sessionId = ensureSession(client);
+                    // 会话上下文由 dsh 自己维护，这里只传当前问题（含图片）
+                    client.prompt(sessionId, question, currentImages(), PROMPT_TIMEOUT_SECONDS);
                 } catch (Exception e) {
                     // 进程退出等异常后重置连接，下一次提问会重新拉起 dsh
                     resetAcp();
@@ -894,107 +880,6 @@ public class WebChatWindowFactory implements ToolWindowFactory {
         }
 
         /**
-         * 直连模式：插件自带 agent 循环，token 级流式 + 文件/命令工具
-         */
-        private void generateDirect(String question, StringBuilder answer, String assistantId,
-                                    ProgressIndicator indicator) {
-            ApiKeySettings settings = ApiKeySettings.getInstance();
-            ApiKeySettings.ModuleConfig config = settings.getModuleConfigs().get(settings.getSelectedClient());
-            if (config == null || config.getUrl() == null || config.getUrl().isBlank()) {
-                throw new IllegalStateException("请先在设置里配置模型地址");
-            }
-            String basePath = project.getBasePath();
-            Path workingDir = basePath == null ? Paths.get("") : Paths.get(basePath);
-            DirectAgent agent = new DirectAgent(config.getUrl(), config.getApiKey(), settings.getSelectedModule(),
-                    workingDir, new DirectAgent.Callback() {
-                @Override
-                public void onText(String delta) {
-                    if (indicator.isCanceled()) {
-                        return;
-                    }
-                    synchronized (answer) {
-                        answer.append(delta);
-                    }
-                    pushStreaming(assistantId);
-                }
-
-                @Override
-                public void onThinking(String delta) {
-                    if (indicator.isCanceled() || streamingThinking == null) {
-                        return;
-                    }
-                    synchronized (answer) {
-                        streamingThinking.append(delta);
-                    }
-                    pushStreaming(assistantId);
-                }
-
-                @Override
-                public void onToolStart(String toolCallId, String toolName, String detail) {
-                    JsonObject entry = new JsonObject();
-                    entry.addProperty("title", toolName);
-                    entry.addProperty("status", "running");
-                    entry.addProperty("input", detail);
-                    synchronized (answer) {
-                        streamingTools.put(toolCallId, entry);
-                    }
-                    pushStreaming(assistantId);
-                }
-
-                @Override
-                public void onToolEnd(String toolCallId, String output) {
-                    synchronized (answer) {
-                        JsonObject entry = streamingTools.get(toolCallId);
-                        if (entry != null) {
-                            entry.addProperty("status", "completed");
-                            entry.addProperty("output", output);
-                        }
-                    }
-                    pushStreaming(assistantId);
-                }
-
-                @Override
-                public void onError(Throwable error) {
-                    LOGGER.warn("direct agent failed", error);
-                    synchronized (answer) {
-                        if (answer.length() == 0) {
-                            answer.append("请求失败：").append(describe(error));
-                        }
-                    }
-                }
-            }, this::approveTool);
-            currentAgent.set(agent);
-            try {
-                agent.run(buildAgentHistory());
-            } finally {
-                currentAgent.set(null);
-            }
-        }
-
-        /**
-         * 组装直连 agent 的历史消息（保留 codeRefs 供多模态使用）
-         */
-        private JsonArray buildAgentHistory() {
-            List<JsonObject> history = new ArrayList<>();
-            synchronized (conversation) {
-                for (JsonObject message : conversation) {
-                    String content = JsonUtil.text(message, "content");
-                    String role = JsonUtil.text(message, "role");
-                    if (content.isEmpty() || (!"user".equals(role) && !"assistant".equals(role))) {
-                        continue;
-                    }
-                    history.add(message.deepCopy());
-                }
-            }
-            JsonArray result = new JsonArray();
-            int start = Math.max(0, history.size() - 9);
-            for (int i = start; i < history.size(); i++) {
-                result.add(history.get(i));
-            }
-            return result;
-        }
-
-        /**
          * 当前这条用户消息附带的图片
          */
         private JsonArray currentImages() {
@@ -1009,21 +894,6 @@ public class WebChatWindowFactory implements ToolWindowFactory {
                 }
             }
             return new JsonArray();
-        }
-
-        /**
-         * 工具执行前的确认：允许 / 始终允许 / 拒绝
-         */
-        private boolean approveTool(String toolName, String detail) {
-            if (alwaysAllowedTools.contains(toolName)) {
-                return true;
-            }
-            int choice = askPermission(toolName.isEmpty() ? "工具调用" : toolName, detail);
-            if (choice == 1) {
-                alwaysAllowedTools.add(toolName);
-                return true;
-            }
-            return choice == 0;
         }
 
         /**
@@ -1139,22 +1009,6 @@ public class WebChatWindowFactory implements ToolWindowFactory {
         private static String oneLine(String text) {
             String single = text.replace('\n', ' ').replace('\r', ' ').trim();
             return single.length() > 120 ? single.substring(0, 120) + "…" : single;
-        }
-
-        /**
-         * 流式推送节流：页面每次都会重渲染整条消息，token 级直推会把 CEF 拖卡
-         */
-        private void pushStreaming(String assistantId) {
-            long now = System.currentTimeMillis();
-            if (now - lastPushAt.get() < STREAM_PUSH_INTERVAL_MS) {
-                return;
-            }
-            lastPushAt.set(now);
-            StringBuilder answer = streamingAnswer;
-            if (answer == null || streamingAssistantId == null) {
-                return;
-            }
-            pushAssistantContent(assistantId, composeAnswer(answer, Integer.MAX_VALUE), true);
         }
 
         /**
@@ -1366,10 +1220,6 @@ public class WebChatWindowFactory implements ToolWindowFactory {
         private void stopGeneration() {
             if (acpClient != null && acpSessionId != null) {
                 acpClient.cancel(acpSessionId);
-            }
-            DirectAgent agent = currentAgent.get();
-            if (agent != null) {
-                agent.cancel();
             }
             ProgressIndicator indicator = currentIndicator.get();
             if (indicator != null) {

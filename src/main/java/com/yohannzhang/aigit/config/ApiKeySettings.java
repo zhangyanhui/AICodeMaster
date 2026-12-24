@@ -37,9 +37,6 @@ public class ApiKeySettings implements PersistentStateComponent<ApiKeySettings> 
     // 运行时安装目录，留空则用 ~/.aicodemaster/runtime
     private String dshRuntimeDir = "";
 
-    // 对话直连模型（真正 token 级流式），关闭则走 dsh agent
-    private boolean directChat = false;
-
     private String promptType = Constants.CUSTOM_PROMPT;
 
     // prompt from table
@@ -157,14 +154,6 @@ public class ApiKeySettings implements PersistentStateComponent<ApiKeySettings> 
 
     public void setDshRuntimeDir(String dshRuntimeDir) {
         this.dshRuntimeDir = dshRuntimeDir == null ? "" : dshRuntimeDir.trim();
-    }
-
-    public boolean isDirectChat() {
-        return directChat;
-    }
-
-    public void setDirectChat(boolean directChat) {
-        this.directChat = directChat;
     }
 
     public List<PromptInfo> getCustomPrompts() {

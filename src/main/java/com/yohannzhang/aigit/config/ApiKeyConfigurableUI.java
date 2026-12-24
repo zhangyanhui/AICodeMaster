@@ -42,10 +42,9 @@ public class ApiKeyConfigurableUI {
     private static final int ROW_DSH_REGISTRY = 4;
     private static final int ROW_DSH_VERSION = 5;
     private static final int ROW_DSH_RUNTIME_DIR = 6;
-    private static final int ROW_DIRECT_CHAT = 7;
-    private static final int ROW_LANGUAGE = 8;
-    private static final int ROW_PROMPT_TYPE = 9;
-    private static final int ROW_PROMPT_PANEL = 10;
+    private static final int ROW_LANGUAGE = 7;
+    private static final int ROW_PROMPT_TYPE = 8;
+    private static final int ROW_PROMPT_PANEL = 9;
 
     private JPanel mainPanel;
     private ComboBox<String> clientComboBox;
@@ -63,7 +62,6 @@ public class ApiKeyConfigurableUI {
     // dsh 可执行文件路径（留空自动探测）
     private final JBTextField dshPathField = new JBTextField();
     private final JButton dshPathBrowseButton = new JButton("...");
-    private final JCheckBox directChatCheckBox = new JCheckBox();
     // 首次自动安装 dsh 运行时用到的配置
     private final JBTextField dshRegistryField = new JBTextField();
     private final JBTextField dshVersionField = new JBTextField();
@@ -207,10 +205,6 @@ public class ApiKeyConfigurableUI {
         runtimeDirPanel.add(dshRuntimeDirBrowseButton, BorderLayout.EAST);
         addComponent(runtimeDirPanel, gbc, 1, ROW_DSH_RUNTIME_DIR, 1.0);
 
-        // 对话是否直连模型（真正流式），关闭则使用 dsh agent
-        directChatCheckBox.setText("对话直连模型（真流式 + 内置文件/命令工具）");
-        addComponent(directChatCheckBox, gbc, 0, ROW_DIRECT_CHAT, 1.0);
-
         addComponent(new JBLabel("Language:"), gbc, 0, ROW_LANGUAGE, 0.0);
         addComponent(languageComboBox, gbc, 1, ROW_LANGUAGE, 1.0);
 
@@ -236,12 +230,12 @@ public class ApiKeyConfigurableUI {
     }
 
     /**
-     * 选择 dsh 可执行文件
+     * 选择 dsh 可执行文件或安装目录
      */
     private void chooseDshPath() {
-        FileChooserDescriptor descriptor = new FileChooserDescriptor(true, false, false, false, false, false)
-                .withTitle("选择 dsh 可执行文件")
-                .withFileFilter(file -> !file.isDirectory());
+        // 同时允许选文件和选目录：目录也可以填，插件会往下找两层
+        FileChooserDescriptor descriptor = new FileChooserDescriptor(true, true, false, false, false, false)
+                .withTitle("选择 dsh 可执行文件或安装目录");
         VirtualFile[] files = FileChooser.chooseFiles(descriptor, null, null);
         if (files.length > 0) {
             dshPathField.setText(files[0].getPath());
@@ -290,14 +284,6 @@ public class ApiKeyConfigurableUI {
 
     public void setDshRuntimeDir(String dir) {
         dshRuntimeDirField.setText(dir == null ? "" : dir);
-    }
-
-    public boolean isDirectChat() {
-        return directChatCheckBox.isSelected();
-    }
-
-    public void setDirectChat(boolean direct) {
-        directChatCheckBox.setSelected(direct);
     }
 
     private JPanel createCustomPromptPanel() {

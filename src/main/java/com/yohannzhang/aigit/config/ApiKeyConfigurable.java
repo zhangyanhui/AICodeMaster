@@ -51,7 +51,6 @@ public class ApiKeyConfigurable implements Configurable {
                 || !settings.getDshRegistry().equals(ui.getDshRegistry())
                 || !settings.getDshVersion().equals(ui.getDshVersion())
                 || !settings.getDshRuntimeDir().equals(ui.getDshRuntimeDir())
-                || settings.isDirectChat() != ui.isDirectChat()
                 || isCustomPromptsModified() || isCustomPromptModified() || isPromptTypeModified();
 //        return true;
     }
@@ -80,7 +79,6 @@ public class ApiKeyConfigurable implements Configurable {
         settings.setDshRegistry(ui.getDshRegistry());
         settings.setDshVersion(ui.getDshVersion());
         settings.setDshRuntimeDir(ui.getDshRuntimeDir());
-        settings.setDirectChat(ui.isDirectChat());
 
         // 保存prompt内容
         Object selectedPromptType = ui.getPromptTypeComboBox().getSelectedItem();
@@ -138,7 +136,6 @@ public class ApiKeyConfigurable implements Configurable {
             ui.setDshRegistry(settings.getDshRegistry());
             ui.setDshVersion(settings.getDshVersion());
             ui.setDshRuntimeDir(settings.getDshRuntimeDir());
-            ui.setDirectChat(settings.isDirectChat());
 
             // 设置表格数据
             loadCustomPrompts();
