@@ -1,7 +1,5 @@
 package com.yohannzhang.aigit.ui;
 
-import com.intellij.icons.AllIcons;
-import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CustomShortcutSet;
 import com.intellij.openapi.application.ApplicationManager;
@@ -27,16 +25,16 @@ import com.intellij.ui.components.JBTextField;
 import com.intellij.ui.content.Content;
 import com.intellij.ui.jcef.JBCefBrowser;
 import com.intellij.util.messages.MessageBusConnection;
-import com.vladsch.flexmark.ext.tables.TablesExtension;
-import com.vladsch.flexmark.html.HtmlRenderer;
-import com.vladsch.flexmark.parser.Parser;
-import com.vladsch.flexmark.util.data.MutableDataSet;
+import org.commonmark.Extension;
+import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.node.Node;
+import org.commonmark.parser.Parser;
+import org.commonmark.renderer.html.HtmlRenderer;
 import com.yohannzhang.aigit.config.ApiKeySettings;
 import com.yohannzhang.aigit.config.ChatHistoryService;
 import com.yohannzhang.aigit.constant.Constants;
 import com.yohannzhang.aigit.service.CodeService;
 import com.yohannzhang.aigit.service.impl.OllamaService;
-import com.yohannzhang.aigit.service.RagService;
 import com.yohannzhang.aigit.util.CodeUtil;
 import com.yohannzhang.aigit.util.IdeaDialogUtil;
 import com.yohannzhang.aigit.util.OpenAIUtil;
@@ -129,10 +127,9 @@ public class CombinedWindowFactory implements ToolWindowFactory, EditorColorsLis
     }
 
     static {
-        MutableDataSet options = new MutableDataSet();
-        options.set(Parser.EXTENSIONS, List.of(TablesExtension.create()));
-        parser = Parser.builder(options).build();
-        renderer = HtmlRenderer.builder(options).build();
+        List<Extension> extensions = List.of(TablesExtension.create());
+        parser = Parser.builder().extensions(extensions).build();
+        renderer = HtmlRenderer.builder().extensions(extensions).build();
     }
 
     @Override
@@ -165,21 +162,6 @@ public class CombinedWindowFactory implements ToolWindowFactory, EditorColorsLis
                 instances.remove(project);
             }
         });
-
-        // 添加RAG按钮到titleActions
-        AnAction ragAction = new AnAction("RAG Analysis", "Perform RAG analysis on project", AllIcons.Actions.Refresh) {
-            @Override
-            public void actionPerformed(@NotNull AnActionEvent e) {
-                RagService ragService = new RagService(project);
-                ragService.performRag();
-                // Show success message
-                Messages.showInfoMessage(project, 
-                    "RAG analysis completed. Results saved in 'rag_results' directory.", 
-                    "RAG Analysis");
-            }
-        };
-
-        toolWindow.setTitleActions(Collections.singletonList(ragAction));
 
         JPanel panel = new JPanel(new GridBagLayout());
         // 使用 GridBagLayout 布局管理器，适应复杂 UI 结构
@@ -334,7 +316,7 @@ public class CombinedWindowFactory implements ToolWindowFactory, EditorColorsLis
                 .replace("```\n    </div>", "```\n\n    </div>");
 
         // 解析 Markdown 到 HTML
-        com.vladsch.flexmark.util.ast.Document document = parser.parse(processedMarkdown);
+        Node document = parser.parse(processedMarkdown);
         String htmlBody = renderer.render(document);
 
         // 转义反引号防止 JS 注入问题

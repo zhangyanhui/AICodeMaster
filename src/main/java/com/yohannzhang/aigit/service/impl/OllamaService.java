@@ -1,10 +1,10 @@
 package com.yohannzhang.aigit.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.JsonObject;
 import com.yohannzhang.aigit.config.ApiKeySettings;
 import com.yohannzhang.aigit.constant.Constants;
 import com.yohannzhang.aigit.service.AIService;
+import com.yohannzhang.aigit.util.JsonUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 
@@ -91,9 +91,8 @@ public class OllamaService implements AIService {
             }
         }
 
-        ObjectMapper objectMapper = new ObjectMapper();
-        JsonNode jsonResponse = objectMapper.readTree(response.toString());
-        String rawResponse = jsonResponse.path("response").asText();
+        JsonObject jsonResponse = JsonUtil.parseObject(response.toString());
+        String rawResponse = JsonUtil.text(jsonResponse, "response");
         return removeThinkTags(rawResponse);
     }
 
@@ -132,8 +131,7 @@ public class OllamaService implements AIService {
             throws IOException {
 
         GenerateRequest request = new GenerateRequest(module, textContent, false);
-        ObjectMapper objectMapper = new ObjectMapper();
-        String jsonInputString = objectMapper.writeValueAsString(request);
+        String jsonInputString = JsonUtil.GSON.toJson(request);
 
         URI uri = URI.create(url);
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
@@ -194,8 +192,7 @@ public class OllamaService implements AIService {
         ApiKeySettings.ModuleConfig moduleConfig = settings.getModuleConfigs().get(Constants.Ollama);
 
         GenerateRequest request = new GenerateRequest(selectedModule, textContent, true);
-        ObjectMapper objectMapper = new ObjectMapper();
-        String jsonInputString = objectMapper.writeValueAsString(request);
+        String jsonInputString = JsonUtil.GSON.toJson(request);
         //定义一个字符串存储响应结果
         StringBuilder fullResponse = new StringBuilder();
 
@@ -217,8 +214,8 @@ public class OllamaService implements AIService {
                         new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
                     while ((line = br.readLine()) != null && !isCancelled) {
-                        JsonNode jsonResponse = objectMapper.readTree(line);
-                        String response = jsonResponse.path("response").asText();
+                        JsonObject jsonResponse = JsonUtil.parseObject(line);
+                        String response = JsonUtil.text(jsonResponse, "response");
                         if (!response.isEmpty()) {
                             //拼接响应结果
                             fullResponse.append(response);

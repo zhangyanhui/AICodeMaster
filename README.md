@@ -1,60 +1,89 @@
-# AI Code Plugin for IntelliJ IDEA
+# DSH Pilot — IntelliJ IDEA AI 编程助手
 
-AI Code Master 是一款集成了 AI 功能的 IntelliJ IDEA
-插件，旨在帮助开发者更高效地生成有意义的代码提交信息，解释代码功能，提供优化建议等。插件采用了现代化的界面设计，仿照通义灵码的交互模式，让开发者可以在熟悉的环境中获得
-AI 辅助。
+DSH Pilot 是一款基于 AI 的 IntelliJ IDEA 插件，将 AI 能力直接融入你的开发流程，聚焦两个核心功能：一键生成规范的 Git 提交信息，以及在工具窗口中与 AI 进行上下文相关的编程对话。插件基于 dsh 构建，支持多种主流大模型，界面简洁，开箱即用。
+
+
+## 与 dsh 的关系
+
+DSH Pilot 是 dsh（DeepSeek Harness）在 IntelliJ IDEA 里的扩展，对话能力由 dsh 智能体驱动。首次使用时会自动准备 dsh 运行环境，不需要单独安装 dsh；本机需要 Node.js 20 及以上版本。
+
+在 IDE 内可用：
+
+- 多轮智能体对话，工具调用（读写项目文件、执行命令）
+- 技能（skills）与上下文自动压缩
+- 会话持久化，历史会话可回看
+- 斜杠命令：`/fix`、`/explain`、`/comment`、`/test`、`/d2c`、`/clear`、`/model`、`/export`、`/help`
+
+不可用：dsh Web 端独有的交互命令（`/compact`、`/goal`、`/plan`、`/permission`），因为 IDE 集成走的是 ACP 通道，这些命令依赖 Web 端的 RPC。菜单里保留入口，点击会提示不支持。
+
+### 运行环境
+
+- 插件自带 dsh 运行时，首次打开工具窗口会自动准备，不需要手动安装 dsh
+- 本机已装 dsh **0.1.5 及以上**版本会直接复用，不重复下载
+- 更早的版本（如 0.1.0、0.1.1）不会自动创建 ACP profile，启动即失败，插件会自动跳过并改用自带运行时
+- 本机需要 Node.js 20 及以上版本
+- 内网环境可在设置中配置 `dsh npm registry`、`dsh version`、`dsh runtime dir`，运行时目录默认 `~/.aicodemaster/runtime`
+
+### 常见问题
+
+- **首次打开一直停在“正在准备 dsh 运行环境”**：检查本机 Node 版本是否 20+，以及 npm 源（内网需在设置里配置）是否可达
+- **提示“本机 dsh 版本过旧”**：这是正常行为，插件会自行安装新版运行时；也可以执行 `npm i -g @deepseek-ai/dsh@latest` 升级后重开工具窗口
+- **启动报 `prepareProfile` / `profile` 相关错误**：多为复用了过旧的 dsh，升级全局 dsh 或在设置里指定 `dsh version` 即可
 
 
 ## 功能特点
 
-- **智能提交信息生成**：基于代码变更自动生成符合规范的提交信息
-- **代码解释与理解**：分析代码并提供清晰易懂的功能解释
-- **优化建议**：获取关于代码性能、可读性和安全性的改进建议
-- **交互式对话界面**：与 AI 进行多轮对话，深入探讨问题
-- **代码模板快速选择**：内置常用问题模板，快速发起请求
-- **实时响应反馈**：直观的加载状态和结果展示
+- **dsh 智能体对话**：基于 dsh 的对话窗口，支持工具调用（读写项目文件、执行命令）与技能
+- **斜杠命令**：`/fix`、`/explain`、`/comment`、`/test`、`/d2c` 等代码相关操作，输入 `/` 即可使用
+- **上下文文件**：可添加项目文件作为对话上下文，让回答更精准
+- **模型切换**：对话窗口内直接切换模型，与设置页面保持一致
+- **会话历史**：多轮对话自动保留，可在历史会话间切换
+- **AI 生成提交信息**：分析 Git 代码变更，一键生成简洁、规范的提交信息
+- **回答代码高亮**：支持代码高亮显示、一键复制与 Markdown 表格
+- **多模型支持**：支持 OpenAI、Gemini、DeepSeek、阿里云百炼、SiliconFlow、Ollama、vLLM 等
 
 ## 安装方法
 
 1. 打开 IntelliJ IDEA
 2. 进入 `File > Settings > Plugins` (Windows/Linux) 或 `IntelliJ IDEA > Preferences > Plugins` (Mac)
 3. 点击 `Marketplace` 选项卡
-4. 搜索 "AI Code Master"
+4. 搜索 "DSH Pilot"
 5. 点击 `Install` 安装插件
 6. 安装完成后点击 `Restart IDE` 重启 IDE
+7. 升级插件时先卸载旧版本再安装，避免 IDEA 提示插件来源冲突
+
+首次打开工具窗口会自动准备 dsh 运行环境，需要本机有 Node.js 20 及以上版本。
 
 ## 使用方法
 
-1. 安装并重启 IDE 后，在右侧工具栏找到 "AI Code Master" 图标并点击
-2. 在弹出的面板中，上方文本框输入你的问题或需求
-3. 可以选择使用预设模板快速填充常见问题
-4. 点击 `提交问题` 按钮发送请求
-5. 等待 AI 处理，查看下方结果区域的回复
-6. 可以复制结果、生成代码或对结果进行评价
+1. 安装并重启 IDE 后，在右侧工具栏打开 "DSH Pilot" 工具窗口
+2. 在底部输入框输入问题，回车发送
+3. 输入 `/` 可打开斜杠命令面板，例如 `/fix` 修复选中的代码、`/explain` 解释代码、`/test` 生成测试
+4. 输入框右下角可切换当前模型，可选模型来自设置页面配置
+5. 需要引用项目文件时，通过输入区的上下文入口添加文件
+6. 在提交面板点击「Generate AI Commit Message」，根据 Git 变更生成提交信息
 
 ## 界面介绍
 
-插件界面主要分为三个部分：
+插件界面主要分为三部分：
 
-1. **顶部导航栏**：包含插件图标、名称和设置按钮
-2. **问题输入区域**：用于输入问题或选择预设模板
-3. **对话历史区域**：展示提问和回答的历史记录，支持代码高亮显示
+1. **对话区**：展示提问与回答，支持代码高亮、代码块复制、Markdown 表格
+2. **输入区**：输入问题与上下文文件，右侧为发送/停止按钮
+3. **快捷键行**：斜杠命令入口、上下文入口、模型切换入口
 
 ## 配置说明
 
-在使用插件前，需要配置 AI 服务：
-
-1. 点击设置图标打开配置面板
-2. 输入你的 API 密钥
-3. 选择你想使用的 AI 模型
-4. 配置其他可选参数，如温度、最大响应长度等
-5. 点击保存完成配置
+1. 打开 `Settings > Tools > DSH Pilot`
+2. 配置模型服务：接口地址、API 密钥、模型名
+3. 选择当前使用的模型，保存后工具窗的模型入口会同步更新
+4. 内网环境可配置 dsh 的 npm 源、版本与运行时目录，留空则使用默认值
+5. 点击 `OK` 或 `Apply` 保存
 
 ## 示例
 
-以下是一个使用 AI Commit 生成提交信息的示例：
+使用 AI 生成提交信息：
 
-```
+```text
 main:docs: 更新 README.md 并调整图片引用
 
 更新 README.md 文件，新增智能问答和代码优化示例的图片引用：
@@ -64,16 +93,13 @@ main:docs: 更新 README.md 并调整图片引用
 确保文档更准确地反映项目功能与示例。
 ```
 
-## 智能问答的示例
-![img.png](/images/img_4.png)
-## 选中代码优化示例
-![img.png](/images/img_6.png)
+对话窗口中可直接提问，也可用斜杠命令，例如输入 `/explain` 解释选中的代码、`/fix` 给出修复建议；回答中的代码块支持一键复制。
 
 
 ## 贡献与反馈
 
 如果你在使用过程中遇到问题或有改进建议，请提交 issue 到我们的 GitHub
-仓库：[https://github.com/zhangyanhui/AICodeMaster.git)
+仓库：[https://github.com/zhangyanhui/AICodeMaster](https://github.com/zhangyanhui/AICodeMaster)
 
 我们欢迎任何形式的贡献，包括但不限于：
 
@@ -90,7 +116,7 @@ main:docs: 更新 README.md 并调整图片引用
 
 如果你在使用过程中遇到任何问题，或者有任何建议和意见，欢迎通过以下方式联系我们：
 
-- 邮箱：[yohannzhang@qq.com]
+- 邮箱：<yohannzhang@qq.com>
 
 ## 作者的其他项目，欢迎体验
 
@@ -107,5 +133,5 @@ main:docs: 更新 README.md 并调整图片引用
 
 本项目是在以下开源项目上进行的改造，在此表示感谢：
 
-- (https://github.com/HMYDK/AIGitCommit.git)
+- [AIGitCommit](https://github.com/HMYDK/AIGitCommit)
 

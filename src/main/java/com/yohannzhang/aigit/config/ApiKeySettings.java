@@ -5,6 +5,7 @@ import com.intellij.openapi.components.PersistentStateComponent;
 import com.intellij.openapi.components.State;
 import com.intellij.openapi.components.Storage;
 import com.intellij.util.xmlb.XmlSerializerUtil;
+import com.intellij.util.xmlb.annotations.Transient;
 import com.yohannzhang.aigit.constant.Constants;
 import com.yohannzhang.aigit.pojo.PromptInfo;
 import org.jetbrains.annotations.NotNull;
@@ -16,12 +17,28 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @State(name = "com.yohannzhang.aigit.config.ApiKeySettings", storages = {@Storage("AICodeMasterettings.xml")})
 public class ApiKeySettings implements PersistentStateComponent<ApiKeySettings> {
     private String selectedClient = "Gemini";
     private String selectedModule = "gemini-2.0-flash-exp";
     private String commitLanguage = "English";
+
+    // dsh 可执行文件路径，留空则自动探测
+    private String dshCommand = "";
+
+    // 首次使用时用内网 npm 源把 dsh 装到本地缓存，留空则使用系统 npm 默认源
+    private String dshRegistry = "";
+
+    // 要安装的 dsh 版本，留空表示最新版
+    private String dshVersion = "";
+
+    // 运行时安装目录，留空则用 ~/.aicodemaster/runtime
+    private String dshRuntimeDir = "";
+
+    // 对话直连模型（真正 token 级流式），关闭则走 dsh agent
+    private boolean directChat = false;
 
     private String promptType = Constants.CUSTOM_PROMPT;
 
@@ -33,6 +50,34 @@ public class ApiKeySettings implements PersistentStateComponent<ApiKeySettings> 
 
     private Map<String, ModuleConfig> moduleConfigs = new HashMap<>();
     private Map<String, List<String>> customClientModules = new HashMap<>();
+
+    // 设置变化监听：工具窗据此同步模型下拉，不参与持久化
+    @Transient
+    private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
+
+    /**
+     * 注册设置变化回调，调用方负责在销毁时移除
+     */
+    public void addChangeListener(@NotNull Runnable listener) {
+        changeListeners.add(listener);
+    }
+
+    public void removeChangeListener(@NotNull Runnable listener) {
+        changeListeners.remove(listener);
+    }
+
+    /**
+     * 设置页面保存后触发，通知所有已打开的工具窗刷新
+     */
+    public void notifyChanged() {
+        for (Runnable listener : changeListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException ignored) {
+                // 单个窗口刷新失败不影响其他窗口
+            }
+        }
+    }
 
     public static ApiKeySettings getInstance() {
         return ApplicationManager.getApplication().getService(ApiKeySettings.class);
@@ -80,6 +125,46 @@ public class ApiKeySettings implements PersistentStateComponent<ApiKeySettings> 
 
     public void setCommitLanguage(String commitLanguage) {
         this.commitLanguage = commitLanguage;
+    }
+
+    public String getDshCommand() {
+        return dshCommand == null ? "" : dshCommand;
+    }
+
+    public void setDshCommand(String dshCommand) {
+        this.dshCommand = dshCommand == null ? "" : dshCommand.trim();
+    }
+
+    public String getDshRegistry() {
+        return dshRegistry == null ? "" : dshRegistry.trim();
+    }
+
+    public void setDshRegistry(String dshRegistry) {
+        this.dshRegistry = dshRegistry == null ? "" : dshRegistry.trim();
+    }
+
+    public String getDshVersion() {
+        return dshVersion == null ? "" : dshVersion.trim();
+    }
+
+    public void setDshVersion(String dshVersion) {
+        this.dshVersion = dshVersion == null ? "" : dshVersion.trim();
+    }
+
+    public String getDshRuntimeDir() {
+        return dshRuntimeDir == null ? "" : dshRuntimeDir.trim();
+    }
+
+    public void setDshRuntimeDir(String dshRuntimeDir) {
+        this.dshRuntimeDir = dshRuntimeDir == null ? "" : dshRuntimeDir.trim();
+    }
+
+    public boolean isDirectChat() {
+        return directChat;
+    }
+
+    public void setDirectChat(boolean directChat) {
+        this.directChat = directChat;
     }
 
     public List<PromptInfo> getCustomPrompts() {

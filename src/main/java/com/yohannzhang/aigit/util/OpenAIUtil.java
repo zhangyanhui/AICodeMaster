@@ -1,7 +1,8 @@
 package com.yohannzhang.aigit.util;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.yohannzhang.aigit.config.ApiKeySettings;
 import com.yohannzhang.aigit.pojo.OpenAIRequestBO;
 import org.apache.commons.lang3.StringUtils;
@@ -32,7 +33,9 @@ public class OpenAIUtil {
         String selectedModule = settings.getSelectedModule();
         String url = moduleConfig.getUrl();
         String apiKey = moduleConfig.getApiKey();
-        if (com.yohannzhang.aigit.constant.Constants.VLLM.equals(client)) {
+        // vLLM 与 Ollama 都是自托管/本地服务，不需要 API Key
+        if (com.yohannzhang.aigit.constant.Constants.VLLM.equals(client)
+                || com.yohannzhang.aigit.constant.Constants.Ollama.equals(client)) {
             return StringUtils.isNotEmpty(selectedModule) && StringUtils.isNotEmpty(url);
         }
         return StringUtils.isNotEmpty(selectedModule) && StringUtils.isNotEmpty(url) && StringUtils.isNotEmpty(apiKey);
@@ -44,8 +47,7 @@ public class OpenAIUtil {
         openAIRequestBO.setStream(true);
         openAIRequestBO.setMessages(List.of(new OpenAIRequestBO.OpenAIRequestMessage("user", textContent)));
 
-        ObjectMapper objectMapper1 = new ObjectMapper();
-        String jsonInputString = objectMapper1.writeValueAsString(openAIRequestBO);
+        String jsonInputString = JsonUtil.GSON.toJson(openAIRequestBO);
 
         URI uri = URI.create(url);
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
@@ -66,14 +68,24 @@ public class OpenAIUtil {
 
     public static @NotNull HttpURLConnection getVllmMessagesHttpURLConnection(String url, String module, String apiKey,
                                                                                String textContent, int maxTokens) throws IOException {
-        Map<String, Object> request = Map.of(
-                "model", module,
-                "max_tokens", maxTokens,
-                "messages", List.of(new OpenAIRequestBO.OpenAIRequestMessage("user", textContent))
-        );
+        return getVllmMessagesHttpURLConnection(url, module, apiKey, textContent, maxTokens, false);
+    }
 
-        ObjectMapper mapper = new ObjectMapper();
-        String jsonInputString = mapper.writeValueAsString(request);
+    /**
+     * @param stream 是否要求服务端以 SSE 方式增量返回
+     */
+    public static @NotNull HttpURLConnection getVllmMessagesHttpURLConnection(String url, String module, String apiKey,
+                                                                               String textContent, int maxTokens,
+                                                                               boolean stream) throws IOException {
+        Map<String, Object> request = new java.util.HashMap<>();
+        request.put("model", module);
+        request.put("max_tokens", maxTokens);
+        request.put("messages", List.of(new OpenAIRequestBO.OpenAIRequestMessage("user", textContent)));
+        if (stream) {
+            request.put("stream", true);
+        }
+
+        String jsonInputString = JsonUtil.GSON.toJson(request);
 
         URI uri = URI.create(normalizeVllmMessagesUrl(url));
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
@@ -122,17 +134,16 @@ public class OpenAIUtil {
                     if (line.startsWith("data: ")) {
                         String jsonData = line.substring(6);
                         if (!"[DONE]".equals(jsonData)) {
-                            ObjectMapper mapper = new ObjectMapper();
-                            JsonNode root = mapper.readTree(jsonData);
-                            JsonNode choices = root.path("choices");
-                            if (choices.isArray() && !choices.isEmpty()) {
-                                String text = choices.get(0).path("delta").path("content").asText();
+                            JsonObject root = JsonUtil.parseObject(jsonData);
+                            JsonArray choices = JsonUtil.array(root, "choices");
+                            if (choices != null && choices.size() > 0) {
+                                String text = JsonUtil.text(JsonUtil.get(choices.get(0), "delta"), "content");
                                 onNext.accept(text);
                             }
                         }
                     }
                 }
-            } catch (IOException e) {
+            } catch (Exception e) {
                 if (!isCancelled) {
                     onError.accept(e);
                 }
@@ -145,40 +156,65 @@ public class OpenAIUtil {
     }
 
     public static void getVllmResponseStream(String textContent, Consumer<String> onNext, Consumer<Throwable> onError, Runnable onComplete) throws Exception {
-        isCancelled = false;
-
         ApiKeySettings settings = ApiKeySettings.getInstance();
         String selectedModule = settings.getSelectedModule();
         ApiKeySettings.ModuleConfig moduleConfig = settings.getModuleConfigs().get(com.yohannzhang.aigit.constant.Constants.VLLM);
+        streamVllmMessages(moduleConfig.getUrl(), selectedModule, moduleConfig.getApiKey(), textContent, 8192,
+                onNext, onError, onComplete);
+    }
 
-        HttpURLConnection connection = getVllmMessagesHttpURLConnection(
-                moduleConfig.getUrl(),
-                selectedModule,
-                moduleConfig.getApiKey(),
-                textContent,
-                8192
-        );
+    /**
+     * 真正的增量读取：请求里带 stream=true，按 SSE 逐条回调 delta 文本。
+     * 服务端不支持 SSE（返回普通 JSON）时退化为整段解析。
+     */
+    public static void streamVllmMessages(String url, String module, String apiKey, String textContent, int maxTokens,
+                                          Consumer<String> onNext, Consumer<Throwable> onError, Runnable onComplete) throws Exception {
+        isCancelled = false;
+        HttpURLConnection connection = getVllmMessagesHttpURLConnection(url, module, apiKey, textContent, maxTokens, true);
 
         new Thread(() -> {
             try {
                 int responseCode = connection.getResponseCode();
+                String contentType = connection.getContentType();
+                boolean sse = contentType != null && contentType.contains("event-stream");
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                         responseCode >= 400 ? connection.getErrorStream() : connection.getInputStream(),
-                        getCharsetFromContentType(connection.getContentType())))) {
-                    StringBuilder response = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null && !isCancelled) {
-                        response.append(line);
-                    }
-
-                    if (responseCode >= 400) {
-                        onError.accept(new IOException("vLLM API request failed, status=" + responseCode + ", body=" + response));
+                        getCharsetFromContentType(contentType)))) {
+                    if (!sse) {
+                        StringBuilder body = new StringBuilder();
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            body.append(line);
+                        }
+                        if (responseCode >= 400) {
+                            onError.accept(new IOException("vLLM API request failed, status=" + responseCode + ", body=" + body));
+                            return;
+                        }
+                        onNext.accept(parseVllmMessagesResponse(body.toString()));
                         return;
                     }
-
-                    onNext.accept(parseVllmMessagesResponse(response.toString()));
+                    String line;
+                    while ((line = reader.readLine()) != null && !isCancelled) {
+                        if (!line.startsWith("data:")) {
+                            continue;
+                        }
+                        String payload = line.substring(5).trim();
+                        if (payload.isEmpty() || "[DONE]".equals(payload)) {
+                            continue;
+                        }
+                        JsonObject root = JsonUtil.parseObject(payload);
+                        String type = JsonUtil.text(root, "type");
+                        if ("error".equals(type)) {
+                            onError.accept(new IOException("vLLM stream error: " + payload));
+                            return;
+                        }
+                        String delta = extractStreamDelta(root);
+                        if (!delta.isEmpty()) {
+                            onNext.accept(delta);
+                        }
+                    }
                 }
-            } catch (IOException e) {
+            } catch (Exception e) {
                 if (!isCancelled) {
                     onError.accept(e);
                 }
@@ -187,6 +223,24 @@ public class OpenAIUtil {
                 connection.disconnect();
             }
         }).start();
+    }
+
+    /**
+     * 兼容 Anthropic 风格（content_block_delta.delta.text）与 OpenAI 风格（choices[0].delta.content）
+     */
+    private static String extractStreamDelta(JsonObject root) {
+        JsonElement deltaElement = JsonUtil.get(root, "delta");
+        if (deltaElement != null && deltaElement.isJsonObject()) {
+            String text = JsonUtil.text(deltaElement, "text", "");
+            if (StringUtils.isNotEmpty(text)) {
+                return text;
+            }
+        }
+        JsonArray choices = JsonUtil.array(root, "choices");
+        if (choices != null && !choices.isEmpty()) {
+            return JsonUtil.text(JsonUtil.get(choices.get(0), "delta"), "content", "");
+        }
+        return "";
     }
 
     public static String getVllmResponse(String textContent) throws Exception {
@@ -221,23 +275,22 @@ public class OpenAIUtil {
     }
 
     public static String parseVllmMessagesResponse(String responseBody) throws IOException {
-        ObjectMapper mapper = new ObjectMapper();
-        JsonNode root = mapper.readTree(responseBody);
-        JsonNode content = root.path("content");
+        JsonObject root = JsonUtil.parseObject(responseBody);
+        JsonElement content = JsonUtil.get(root, "content");
         StringBuilder text = new StringBuilder();
-        if (content.isArray()) {
-            for (JsonNode block : content) {
-                String value = block.path("text").asText("");
+        if (content.isJsonArray()) {
+            for (JsonElement block : content.getAsJsonArray()) {
+                String value = JsonUtil.text(block, "text", "");
                 if (StringUtils.isNotEmpty(value)) {
                     text.append(value);
                 }
             }
-        } else if (content.has("text")) {
-            text.append(content.path("text").asText(""));
+        } else if (JsonUtil.has(content, "text")) {
+            text.append(JsonUtil.text(content, "text", ""));
         } else {
-            JsonNode choices = root.path("choices");
-            if (choices.isArray() && !choices.isEmpty()) {
-                text.append(choices.get(0).path("message").path("content").asText(""));
+            JsonArray choices = JsonUtil.array(root, "choices");
+            if (choices != null && choices.size() > 0) {
+                text.append(JsonUtil.text(JsonUtil.get(choices.get(0), "message"), "content", ""));
             }
         }
         return cleanThinkingContent(text.toString());

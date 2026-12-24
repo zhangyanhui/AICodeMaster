@@ -2,65 +2,77 @@
 <idea-plugin>
     <id>com.yohannzhang.aigit</id>
 
-    <name>AI Code Master</name>
+    <name>DSH Pilot</name>
 
     <vendor email="yohannzhang@qq.com">yohannzhang</vendor>
-    <version>1.5.3</version>
+    <version>2.1.3</version>
 
     <description>
         <![CDATA[
-        <h3>AI Code Master is an IntelliJ IDEA plugin powered by AI to help developers streamline their workflow with intelligent features:</h3>
+        <h3>DSH Pilot — Your AI Coding Assistant for IntelliJ IDEA</h3>
+        <p><strong>DSH Pilot is an extension of dsh (DeepSeek Harness)</strong>, bringing the dsh coding agent into IntelliJ IDEA.</p>
+        <p>Available inside the IDE: multi-turn agent conversations, tool use (reading and editing project files, running commands), skills, automatic context compaction and persistent sessions.
+            dsh web-only interactive commands such as <code>/compact</code>, <code>/goal</code>, <code>/plan</code> and <code>/permission</code> are not available, because the IDE integration runs over ACP.</p>
+        <p><strong>dsh runtime:</strong> the plugin ships its own dsh runtime and prepares it on first use, so installing dsh manually is optional.
+            An existing dsh 0.1.5 or newer is reused as is; older versions cannot initialize the ACP profile and are skipped automatically.
+            Node.js 20+ is required. For intranet setups, the npm registry, dsh version and runtime directory can be configured in the settings.</p>
+        <p>DSH Pilot brings AI directly into your IntelliJ IDEA workflow with two focused capabilities:</p>
         <ul>
-            <li><strong>AI Commit Message Generation</strong>: Automatically generate concise and meaningful Git commit messages based on code changes.</li>
-            <li><strong>Code Analysis & Comment Generation</strong>: Analyze selected code and generate accurate comments in English or Chinese.</li>
-            <li><strong>Text-to-Code Generation</strong>: Write complete code snippets from natural language descriptions.</li>
-            <li><strong>Code Optimization Suggestions</strong>: Get smart suggestions for improving code performance, readability, and best practices.</li>
-            <li><strong>Smart Q&A Assistant</strong>: Ask coding-related questions and receive intelligent, context-aware answers.</li>
+            <li><strong>AI Commit Message Generation</strong>: Analyze your Git changes and generate clear, conventional commit messages in one click.</li>
+            <li><strong>AI Chat Window</strong>: A dsh agent driven chat window in a dedicated tool window. Attach project files as context, keep multi-turn conversation history, and get answers with syntax-highlighted code.</li>
         </ul>
 
         <h3>Supported AI Models:</h3>
         <ul>
-            <li>OpenAI API (GPT-4, GPT-3.5)</li>
+            <li>OpenAI API (GPT-4, GPT-3.5 and compatible endpoints)</li>
             <li>Google Gemini</li>
             <li>DeepSeek</li>
-            <li>Ollama (Local LLMs)</li>
-            <li>Cloudflare Workers AI</li>
-            <li>Alibaba Cloud Model Hub</li>
+            <li>Alibaba Cloud Model Studio (百炼)</li>
             <li>SiliconFlow Model Hub</li>
+            <li>Cloudflare Workers AI</li>
+            <li>Ollama (Local LLMs)</li>
+            <li>vLLM (Self-hosted)</li>
         </ul>
 
-        <h3>Usage:</h3>
+        <h3>Getting Started:</h3>
         <ul>
-            <li>Select code and use the right-click menu or keyboard shortcuts (Alt + U / Alt + G / Alt + O / Alt + A) to trigger AI actions.</li>
-            <li>Configure your API keys and model settings under Settings > Tools > AI Code Master.</li>
+            <li>Open <em>Settings &gt; Tools &gt; DSH Pilot</em> to configure your API key, endpoint and model.</li>
+            <li>In the commit panel, click <em>Generate AI Commit Message</em> to create a commit message from your changes.</li>
+            <li>Open the <em>DSH Pilot</em> tool window on the right side to start a conversation.</li>
         </ul>
 
         <hr/>
 
-        <h3>AI Code Master 是一款基于 AI 的 IntelliJ IDEA 插件，旨在通过智能功能帮助开发者优化开发流程：</h3>
+        <h3>DSH Pilot — 你的 IntelliJ IDEA AI 编程助手</h3>
+        <p><strong>DSH Pilot 是 dsh（DeepSeek Harness）的扩展</strong>，把 dsh 编程智能体接入 IntelliJ IDEA。</p>
+        <p>在 IDE 内可用：多轮智能体对话、工具调用（读写项目文件、执行命令）、技能、上下文自动压缩、会话持久化。
+            dsh Web 端独有的交互命令（<code>/compact</code>、<code>/goal</code>、<code>/plan</code>、<code>/permission</code>）不可用，因为 IDE 集成走的是 ACP 通道。</p>
+        <p><strong>dsh 运行环境：</strong>插件自带 dsh 运行时，首次使用时自动准备，不需要手动安装。
+            本机已装 0.1.5 及以上版本会直接复用；更早的版本无法初始化 ACP profile，会自动跳过并改用插件自带的运行时。
+            本机需要 Node.js 20 及以上版本；内网环境可在设置中配置 npm 源、dsh 版本与运行时目录。</p>
+        <p>插件将 AI 能力融入 IntelliJ IDEA 开发流程，聚焦两个核心功能：</p>
         <ul>
-            <li><strong>AI 生成提交信息</strong>: 根据代码变更自动产生简洁且有意义的 Git 提交信息。</li>
-            <li><strong>代码分析与注释生成</strong>: 分析选中的代码并生成准确的中英文注释。</li>
-            <li><strong>文本生成代码</strong>: 根据自然语言描述生成完整的代码片段。</li>
-            <li><strong>代码优化建议</strong>: 获取改进代码性能、可读性和最佳实践的智能建议。</li>
-            <li><strong>智能问答助手</strong>: 提出编码相关问题，并获得智能、上下文相关的答案。</li>
+            <li><strong>AI 生成提交信息</strong>：分析 Git 代码变更，一键生成简洁、规范的提交信息。</li>
+            <li><strong>AI 对话窗口</strong>：由 dsh 智能体驱动的专属工具窗口，支持添加项目文件作为上下文、保留多轮对话历史，并以代码高亮形式返回答案。</li>
         </ul>
 
         <h3>支持的 AI 模型：</h3>
         <ul>
-            <li>OpenAI API (GPT-4, GPT-3.5)</li>
+            <li>OpenAI API（GPT-4、GPT-3.5 及兼容接口）</li>
             <li>Google Gemini</li>
             <li>DeepSeek</li>
-            <li>Ollama (本地大模型)</li>
-            <li>Cloudflare Workers AI</li>
-            <li>阿里云模型库</li>
+            <li>阿里云百炼</li>
             <li>SiliconFlow 模型库</li>
+            <li>Cloudflare Workers AI</li>
+            <li>Ollama（本地大模型）</li>
+            <li>vLLM（自托管模型服务）</li>
         </ul>
 
         <h3>使用方式：</h3>
         <ul>
-            <li>选中代码后通过右键菜单或快捷键（Alt + U / Alt + G / Alt + O / Alt + A）触发 AI 功能。</li>
-            <li>在设置(Settings) > Tools > AI Code Master 中配置 API 密钥及模型参数。</li>
+            <li>在 <em>设置(Settings) &gt; Tools &gt; DSH Pilot</em> 中配置 API 密钥、接口地址及模型参数。</li>
+            <li>在提交面板点击「Generate AI Commit Message」按钮，根据代码变更生成提交信息。</li>
+            <li>打开右侧 <em>DSH Pilot</em> 工具窗口，开始与 AI 对话。</li>
         </ul>
     ]]>
     </description>
@@ -73,23 +85,19 @@
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.java</depends>
     <depends>com.intellij.modules.lang</depends>
+    <!-- 工具窗口使用 JCEF 渲染 Markdown：新版 IDE 中 JCEF 是独立插件，需显式依赖；
+         老版本 IDE 中 JCEF 内置于平台，没有该插件 id，因此声明为可选依赖 -->
+    <depends optional="true">com.intellij.modules.jcef</depends>
 
 
 
     <extensions defaultExtensionNs="com.intellij">
         <!--        <projectService serviceImplementation="com.yohannzhang.aigit.ui.AIGuiComponent"/>-->
-        <!-- 注册欢迎通知活动 -->
-        <postStartupActivity implementation="com.yohannzhang.aigit.action.WelcomeNotification"/>
-        <!-- 注册行标记提供者 -->
-        <!-- <lineMarkerProvider implementation="com.yohannzhang.aigit.gutter.CodeActionGutterIconProvider"/> -->
-        <postStartupActivity implementation="com.yohannzhang.aigit.ui.editor.CodeActionEditorListener"/>
-        <!-- 声明通知组 -->
-        <notificationGroup id="AI Code Master Notifications" displayType="BALLOON"/>
         <!--        <applicationConfigurable instance="config.com.yohannzhang.aigit.ApiKeyConfigurable"-->
         <!--            displayName="AI Git Commit"/>-->
         <applicationConfigurable instance="com.yohannzhang.aigit.config.ApiKeyConfigurable"
                                  id="aigit.settings"
-                                 displayName="AI Code Master"
+                                 displayName="DSH Pilot"
                                  groupId="Tools"/>
         <applicationService serviceImplementation="com.yohannzhang.aigit.config.ApiKeySettings"/>
 
@@ -98,94 +106,18 @@
         <!-- 注册工具窗口 -->
         <toolWindow id="AICodeMaster" icon="/icons/git-commit-logo.svg"
                     anchor="right"
-                    factoryClass="com.yohannzhang.aigit.ui.CombinedWindowFactory"/>
+                    factoryClass="com.yohannzhang.aigit.ui.WebChatWindowFactory"/>
     </extensions>
 
     <actions>
 
-
         <!-- Declare the action for manual commit message generation -->
-        <group id="MyCustomCommitActionGroup" text="Custom Commit Actions" popup="true"/>
-
         <action id="AICommitMessage.Generate"
                 class="com.yohannzhang.aigit.action.GenerateCommitMessageAction"
                 text="Generate AI Commit Message"
                 icon="/icons/git-commit-logo.svg"
                 description="Generate a commit message using AI">
             <add-to-group group-id="Vcs.MessageActionGroup" anchor="first"/>
-        </action>
-
-        <action id="com.yohannzhang.aigit.action.GenJUintTestAction" class="com.yohannzhang.aigit.action.GenJUintTestAction"
-                text="生成单元测试" description="生成单元测试代码">
-            <add-to-group group-id="EditorPopupMenu" anchor="first"/>
-            <keyboard-shortcut keymap="$default" first-keystroke="alt U"/>
-        </action>
-
-        <action id="com.yohannzhang.aigit.action.DiffCodeReviewAction"
-                class="com.yohannzhang.aigit.action.DiffCodeReviewAction"
-                text="AI Code Review"
-                icon="/icons/git-commit-logo.svg"
-                description="Perform AI code review on diff">
-            <add-to-group group-id="Diff.EditorPopupMenu" anchor="first"/>
-        </action>
-
-        <group id="com.yohannzhang.aigit.action.EnhancedDocGenerationAction"
-                class="com.yohannzhang.aigit.action.EnhancedDocGenerationAction"
-                text="生成文档"
-                description="生成项目文档、API文档、UML图表、依赖关系图和中英双语文档"
-                popup="true"
-                icon="/icons/git-commit-logo.svg">
-            <add-to-group group-id="ProjectViewPopupMenu" anchor="first"/>
-        </group>
-
-        <action id="com.yohannzhang.aigit.action.GenerateProjectDocAction"
-                class="com.yohannzhang.aigit.action.GenerateProjectDocAction"
-                text="项目文档"
-                description="生成项目的详细文档"/>
-
-        <action id="com.yohannzhang.aigit.action.GenerateApiDocAction"
-                class="com.yohannzhang.aigit.action.GenerateApiDocAction"
-                text="API 文档"
-                description="生成 API 接口文档"/>
-
-<!--        <action id="com.yohannzhang.aigit.action.GenerateUmlDiagramAction"-->
-<!--                class="com.yohannzhang.aigit.action.GenerateUmlDiagramAction"-->
-<!--                text="UML 图表"-->
-<!--                description="生成 UML 类图"/>-->
-
-        <action id="com.yohannzhang.aigit.action.GenerateDependencyGraphAction"
-                class="com.yohannzhang.aigit.action.GenerateDependencyGraphAction"
-                text="依赖关系图"
-                description="生成项目依赖关系图"/>
-
-        <action id="com.yohannzhang.aigit.action.GenerateBilingualDocAction"
-                class="com.yohannzhang.aigit.action.GenerateBilingualDocAction"
-                text="中英双语文档"
-                description="生成中英双语项目文档"/>
-
-<!--        <action id="com.yohannzhang.aigit.action.GenerateClassDependencyFlowAction"-->
-<!--                class="com.yohannzhang.aigit.action.GenerateClassDependencyFlowAction"-->
-<!--                text="生成类依赖关系图"-->
-<!--                description="分析类的上下游依赖关系并生成流程图">-->
-<!--            <add-to-group group-id="EditorPopupMenu" anchor="first"/>-->
-<!--            <keyboard-shortcut keymap="$default" first-keystroke="alt D"/>-->
-<!--        </action>-->
-
-<!--        <action id="com.yohannzhang.aigit.action.GenerateProjectAnalysisAction"-->
-<!--                class="com.yohannzhang.aigit.action.GenerateProjectAnalysisAction"-->
-<!--                text="项目分析报告"-->
-<!--                description="生成详细的项目分析报告，包括代码质量、复杂度、重复代码和依赖关系分析">-->
-<!--            <add-to-group group-id="ProjectViewPopupMenu" anchor="first"/>-->
-<!--            <keyboard-shortcut keymap="$default" first-keystroke="alt P"/>-->
-<!--        </action>-->
-
-        <action id="AIGit.CodeRAG" 
-                class="com.yohannzhang.aigit.core.actions.CodeRAGAction"
-                text="Code RAG Search"
-                description="Search code using RAG technology"
-                icon="AllIcons.Actions.Search">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-            <keyboard-shortcut keymap="$default" first-keystroke="ctrl shift R"/>
         </action>
 
     </actions>

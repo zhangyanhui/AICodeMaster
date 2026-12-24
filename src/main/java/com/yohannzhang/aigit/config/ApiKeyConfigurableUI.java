@@ -3,27 +3,52 @@ package com.yohannzhang.aigit.config;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.progress.ProgressIndicator;
+import com.intellij.openapi.progress.ProgressManager;
+import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.Messages;
+import com.intellij.openapi.fileChooser.FileChooser;
+import com.intellij.openapi.fileChooser.FileChooserDescriptor;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.JBColor;
 import com.intellij.ui.ToolbarDecorator;
 import com.intellij.ui.components.JBLabel;
+import com.intellij.ui.components.JBRadioButton;
+import com.intellij.ui.components.JBScrollPane;
+import com.intellij.ui.components.JBTextField;
 import com.intellij.ui.table.JBTable;
 import com.intellij.util.ui.JBUI;
 import com.yohannzhang.aigit.constant.Constants;
 import com.yohannzhang.aigit.service.AIService;
 import com.yohannzhang.aigit.service.CommitMessageService;
+import com.yohannzhang.aigit.util.ModelListFetcher;
 import com.yohannzhang.aigit.util.PromptDialogUIUtil;
+import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 public class ApiKeyConfigurableUI {
 
+    // 网格行号集中定义，避免新增行时和面板切换逻辑里的硬编码错位
+    private static final int ROW_DSH_PATH = 3;
+    private static final int ROW_DSH_REGISTRY = 4;
+    private static final int ROW_DSH_VERSION = 5;
+    private static final int ROW_DSH_RUNTIME_DIR = 6;
+    private static final int ROW_DIRECT_CHAT = 7;
+    private static final int ROW_LANGUAGE = 8;
+    private static final int ROW_PROMPT_TYPE = 9;
+    private static final int ROW_PROMPT_PANEL = 10;
+
     private JPanel mainPanel;
     private ComboBox<String> clientComboBox;
-    private ComboBox<String> moduleComboBox;
     private ComboBox<String> languageComboBox;
 
     private ComboBox<String> promptTypeComboBox;
@@ -33,6 +58,25 @@ public class ApiKeyConfigurableUI {
     private JPanel projectPromptPanel;
 
     private JButton configButton;
+    private JButton fetchModelsButton;
+
+    // dsh 可执行文件路径（留空自动探测）
+    private final JBTextField dshPathField = new JBTextField();
+    private final JButton dshPathBrowseButton = new JButton("...");
+    private final JCheckBox directChatCheckBox = new JCheckBox();
+    // 首次自动安装 dsh 运行时用到的配置
+    private final JBTextField dshRegistryField = new JBTextField();
+    private final JBTextField dshVersionField = new JBTextField();
+    private final JBTextField dshRuntimeDirField = new JBTextField();
+    private final JButton dshRuntimeDirBrowseButton = new JButton("...");
+
+    // 拉取到的模型以单选按钮展示
+    private JPanel modelRadioPanel;
+    private JBScrollPane modelRadioScrollPane;
+    private final ButtonGroup modelButtonGroup = new ButtonGroup();
+    private final Map<String, JBRadioButton> modelRadioButtons = new HashMap<>();
+    // 当前选中的模型
+    private String selectedModule;
 
     // 记录当前选中的行
     private int SELECTED_ROW = 0;
@@ -47,12 +91,9 @@ public class ApiKeyConfigurableUI {
 
     private void initComponents() {
         clientComboBox = new ComboBox<>(Constants.LLM_CLIENTS);
-        moduleComboBox = new ComboBox<>();
-        moduleComboBox.setEditable(true);
         languageComboBox = new ComboBox<>(Constants.languages);
         promptTypeComboBox = new ComboBox<>(Constants.getAllPromptTypes());
         applyComboBoxColors(clientComboBox);
-        applyComboBoxColors(moduleComboBox);
         applyComboBoxColors(languageComboBox);
         applyComboBoxColors(promptTypeComboBox);
         customPromptsTableModel = new DefaultTableModel(new String[]{"Description", "Prompt"}, 0);
@@ -71,6 +112,15 @@ public class ApiKeyConfigurableUI {
         configButton = new JButton(AllIcons.General.Settings);
         configButton.setToolTipText("Configure Module Settings");
 
+        fetchModelsButton = new JButton(AllIcons.Actions.Refresh);
+        fetchModelsButton.setToolTipText("Fetch available models");
+
+        modelRadioPanel = new JPanel();
+        modelRadioPanel.setLayout(new BoxLayout(modelRadioPanel, BoxLayout.Y_AXIS));
+        modelRadioScrollPane = new JBScrollPane(modelRadioPanel);
+        modelRadioScrollPane.setPreferredSize(new Dimension(200, 120));
+        modelRadioScrollPane.getVerticalScrollBar().setUnitIncrement(16);
+
         // 创建包含Stream支持状态的面板
         clientPanel = new JPanel(new BorderLayout(5, 0));
         clientPanel.add(clientComboBox, BorderLayout.CENTER);
@@ -86,16 +136,16 @@ public class ApiKeyConfigurableUI {
         // 添加客户端选择监听器
         clientComboBox.addActionListener(e -> {
             String selectedClient = (String) clientComboBox.getSelectedItem();
-            updateModuleComboBox(selectedClient);
+            updateModuleList(selectedClient);
             updateStreamStatus(streamLabel, selectedClient);
         });
 
-        // 初始化模块下拉框
-        updateModuleComboBox((String) clientComboBox.getSelectedItem());
+        // 初始化模块单选框
+        updateModuleList((String) clientComboBox.getSelectedItem());
     }
 
     public void updateModuleSetting(String selectedClient) {
-        updateModuleComboBox(selectedClient);
+        updateModuleList(selectedClient);
 //        updateStreamStatus(streamLabel, selectedClient);
     }
 
@@ -108,21 +158,67 @@ public class ApiKeyConfigurableUI {
         addComponent(new JBLabel("LLM client:"), gbc, 0, 0, 0.0);
         addComponent(clientPanel, gbc, 1, 0, 1.0);
 
-        JPanel modulePanel = new JPanel(new BorderLayout(5, 0));
-        modulePanel.add(moduleComboBox, BorderLayout.CENTER);
-        modulePanel.add(configButton, BorderLayout.EAST);
+        JPanel moduleHeaderPanel = new JPanel(new BorderLayout(5, 0));
+        moduleHeaderPanel.add(new JBLabel("Module:"), BorderLayout.WEST);
 
-        addComponent(new JBLabel("Module:"), gbc, 0, 1, 0.0);
-        addComponent(modulePanel, gbc, 1, 1, 1.0);
+        JPanel moduleButtonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        moduleButtonPanel.add(fetchModelsButton);
+        moduleButtonPanel.add(configButton);
+        moduleHeaderPanel.add(moduleButtonPanel, BorderLayout.EAST);
 
-        addComponent(new JBLabel("Language:"), gbc, 0, 3, 0.0);
-        addComponent(languageComboBox, gbc, 1, 3, 1.0);
-
-        addComponent(new JBLabel("Prompt type:"), gbc, 0, 4, 0.0);
-        addComponent(promptTypeComboBox, gbc, 1, 4, 1.0);
+        // Module 行：左侧标题，右侧按钮；下一行是模型单选框列表
+        gbc.gridx = 0;
+        gbc.gridy = 1;
+        gbc.gridwidth = 2;
+        gbc.weightx = 1.0;
+        mainPanel.add(moduleHeaderPanel, gbc);
 
         gbc.gridx = 0;
-        gbc.gridy = 5;
+        gbc.gridy = 2;
+        gbc.gridwidth = 2;
+        gbc.weightx = 1.0;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        mainPanel.add(modelRadioScrollPane, gbc);
+        gbc.gridwidth = 1;
+
+        // dsh 可执行文件路径：Windows 桌面版需要手动指定
+        addComponent(new JBLabel("dsh path:"), gbc, 0, ROW_DSH_PATH, 0.0);
+        JPanel dshPathPanel = new JPanel(new BorderLayout(5, 0));
+        dshPathField.getEmptyText().setText("留空自动探测，例如 C:\\Users\\me\\AppData\\Local\\Programs\\dsh\\dsh.exe");
+        dshPathBrowseButton.addActionListener(e -> chooseDshPath());
+        dshPathPanel.add(dshPathField, BorderLayout.CENTER);
+        dshPathPanel.add(dshPathBrowseButton, BorderLayout.EAST);
+        addComponent(dshPathPanel, gbc, 1, ROW_DSH_PATH, 1.0);
+
+        // 首次使用自动安装 dsh 运行时：npm 源、版本、安装目录
+        addComponent(new JBLabel("dsh npm registry:"), gbc, 0, ROW_DSH_REGISTRY, 0.0);
+        dshRegistryField.getEmptyText().setText("留空用系统 npm 源，例如 http://npm.internal/repository/npm/");
+        addComponent(dshRegistryField, gbc, 1, ROW_DSH_REGISTRY, 1.0);
+
+        addComponent(new JBLabel("dsh version:"), gbc, 0, ROW_DSH_VERSION, 0.0);
+        dshVersionField.getEmptyText().setText("留空安装最新版，例如 0.1.5-rc.1");
+        addComponent(dshVersionField, gbc, 1, ROW_DSH_VERSION, 1.0);
+
+        addComponent(new JBLabel("dsh runtime dir:"), gbc, 0, ROW_DSH_RUNTIME_DIR, 0.0);
+        JPanel runtimeDirPanel = new JPanel(new BorderLayout(5, 0));
+        dshRuntimeDirField.getEmptyText().setText("留空使用 ~/.aicodemaster/runtime");
+        dshRuntimeDirBrowseButton.addActionListener(e -> chooseDshRuntimeDir());
+        runtimeDirPanel.add(dshRuntimeDirField, BorderLayout.CENTER);
+        runtimeDirPanel.add(dshRuntimeDirBrowseButton, BorderLayout.EAST);
+        addComponent(runtimeDirPanel, gbc, 1, ROW_DSH_RUNTIME_DIR, 1.0);
+
+        // 对话是否直连模型（真正流式），关闭则使用 dsh agent
+        directChatCheckBox.setText("对话直连模型（真流式 + 内置文件/命令工具）");
+        addComponent(directChatCheckBox, gbc, 0, ROW_DIRECT_CHAT, 1.0);
+
+        addComponent(new JBLabel("Language:"), gbc, 0, ROW_LANGUAGE, 0.0);
+        addComponent(languageComboBox, gbc, 1, ROW_LANGUAGE, 1.0);
+
+        addComponent(new JBLabel("Prompt type:"), gbc, 0, ROW_PROMPT_TYPE, 0.0);
+        addComponent(promptTypeComboBox, gbc, 1, ROW_PROMPT_TYPE, 1.0);
+
+        gbc.gridx = 0;
+        gbc.gridy = ROW_PROMPT_PANEL;
         gbc.gridwidth = 2;
         gbc.weightx = 1.0;
         gbc.weighty = 1.0;
@@ -137,6 +233,71 @@ public class ApiKeyConfigurableUI {
         gbc.gridy = gridy;
         gbc.weightx = weightx;
         mainPanel.add(component, gbc);
+    }
+
+    /**
+     * 选择 dsh 可执行文件
+     */
+    private void chooseDshPath() {
+        FileChooserDescriptor descriptor = new FileChooserDescriptor(true, false, false, false, false, false)
+                .withTitle("选择 dsh 可执行文件")
+                .withFileFilter(file -> !file.isDirectory());
+        VirtualFile[] files = FileChooser.chooseFiles(descriptor, null, null);
+        if (files.length > 0) {
+            dshPathField.setText(files[0].getPath());
+        }
+    }
+
+    public String getDshPath() {
+        return dshPathField.getText() == null ? "" : dshPathField.getText().trim();
+    }
+
+    public void setDshPath(String path) {
+        dshPathField.setText(path == null ? "" : path);
+    }
+
+    /**
+     * 选择 dsh 运行时的安装目录
+     */
+    private void chooseDshRuntimeDir() {
+        FileChooserDescriptor descriptor = new FileChooserDescriptor(false, true, false, false, false, false)
+                .withTitle("选择 dsh 运行时安装目录");
+        VirtualFile[] files = FileChooser.chooseFiles(descriptor, null, null);
+        if (files.length > 0) {
+            dshRuntimeDirField.setText(files[0].getPath());
+        }
+    }
+
+    public String getDshRegistry() {
+        return dshRegistryField.getText() == null ? "" : dshRegistryField.getText().trim();
+    }
+
+    public void setDshRegistry(String registry) {
+        dshRegistryField.setText(registry == null ? "" : registry);
+    }
+
+    public String getDshVersion() {
+        return dshVersionField.getText() == null ? "" : dshVersionField.getText().trim();
+    }
+
+    public void setDshVersion(String version) {
+        dshVersionField.setText(version == null ? "" : version);
+    }
+
+    public String getDshRuntimeDir() {
+        return dshRuntimeDirField.getText() == null ? "" : dshRuntimeDirField.getText().trim();
+    }
+
+    public void setDshRuntimeDir(String dir) {
+        dshRuntimeDirField.setText(dir == null ? "" : dir);
+    }
+
+    public boolean isDirectChat() {
+        return directChatCheckBox.isSelected();
+    }
+
+    public void setDirectChat(boolean direct) {
+        directChatCheckBox.setSelected(direct);
     }
 
     private JPanel createCustomPromptPanel() {
@@ -203,7 +364,7 @@ public class ApiKeyConfigurableUI {
             mainPanel.remove(projectPromptPanel);
             GridBagConstraints gbc = new GridBagConstraints();
             gbc.gridx = 0;
-            gbc.gridy = 5;
+            gbc.gridy = ROW_PROMPT_PANEL;
             gbc.gridwidth = 2;
             gbc.weightx = 1.0;
             gbc.weighty = 1.0;
@@ -213,7 +374,7 @@ public class ApiKeyConfigurableUI {
             mainPanel.remove(customPromptPanel);
             GridBagConstraints gbc = new GridBagConstraints();
             gbc.gridx = 0;
-            gbc.gridy = 5;
+            gbc.gridy = ROW_PROMPT_PANEL;
             gbc.gridwidth = 2;
             gbc.weightx = 1.0;
             gbc.weighty = 0.0;
@@ -291,15 +452,107 @@ public class ApiKeyConfigurableUI {
 
     private void setupListeners() {
         configButton.addActionListener(e -> showModuleConfigDialog());
+        fetchModelsButton.addActionListener(e -> fetchAvailableModels());
     }
 
-    public void updateModuleComboBox(String selectedClient) {
-        moduleComboBox.removeAllItems();
-        String[] modules = ApiKeySettings.getInstance().getModulesForClient(selectedClient);
-        for (String module : modules) {
-            moduleComboBox.addItem(module);
+    private void fetchAvailableModels() {
+        String selectedClient = (String) clientComboBox.getSelectedItem();
+        ApiKeySettings.ModuleConfig moduleConfig = ApiKeySettings.getInstance().getModuleConfigs().get(selectedClient);
+        if (moduleConfig == null || StringUtils.isEmpty(moduleConfig.getUrl())) {
+            Messages.showWarningDialog("Please configure the URL before fetching models.", "Fetch Models");
+            return;
         }
-        applyComboBoxColors(moduleComboBox);
+
+        ProgressManager.getInstance().run(new Task.Modal(null, "Fetching Available Models", false) {
+            private List<String> models;
+            private Exception error;
+
+            @Override
+            public void run(@NotNull ProgressIndicator indicator) {
+                indicator.setIndeterminate(true);
+                indicator.setText("Fetching models from " + selectedClient + "...");
+                try {
+                    models = ModelListFetcher.fetchModels(selectedClient, moduleConfig.getUrl(),
+                            moduleConfig.getApiKey());
+                } catch (Exception e) {
+                    error = e;
+                }
+            }
+
+            @Override
+            public void onSuccess() {
+                if (error != null) {
+                    Messages.showErrorDialog("Failed to fetch models: " + error.getMessage(), "Fetch Models");
+                    return;
+                }
+                renderModels(models, selectedModule);
+            }
+        });
+    }
+
+    /**
+     * 按客户端重建模型单选框（默认模型 + 自定义模型）
+     */
+    private void updateModuleList(String client) {
+        List<String> modules = new ArrayList<>(List.of(ApiKeySettings.getInstance().getModulesForClient(client)));
+        renderModels(modules, selectedModule);
+    }
+
+    /**
+     * 把模型列表渲染成单选框，preferredModel 在列表中则选中它，否则选中第一个
+     */
+    private void renderModels(List<String> models, String preferredModel) {
+        modelButtonGroup.clearSelection();
+        modelRadioButtons.clear();
+        modelRadioPanel.removeAll();
+        selectedModule = null;
+
+        if (models != null && !models.isEmpty()) {
+            for (String model : models) {
+                JBRadioButton radioButton = createRadioButton(model);
+                modelRadioButtons.put(model, radioButton);
+                modelRadioPanel.add(radioButton);
+            }
+            String selection = preferredModel != null && modelRadioButtons.containsKey(preferredModel)
+                    ? preferredModel
+                    : models.get(0);
+            selectRadio(selection);
+        }
+
+        modelRadioPanel.revalidate();
+        modelRadioPanel.repaint();
+    }
+
+    private JBRadioButton createRadioButton(String model) {
+        JBRadioButton radioButton = new JBRadioButton(model);
+        radioButton.setOpaque(false);
+        radioButton.addActionListener(e -> selectedModule = model);
+        modelButtonGroup.add(radioButton);
+        return radioButton;
+    }
+
+    private void selectRadio(String model) {
+        JBRadioButton radioButton = modelRadioButtons.get(model);
+        if (radioButton == null) {
+            radioButton = createRadioButton(model);
+            modelRadioButtons.put(model, radioButton);
+            modelRadioPanel.add(radioButton, 0);
+        }
+        radioButton.setSelected(true);
+        selectedModule = model;
+    }
+
+    public String getSelectedModule() {
+        return selectedModule;
+    }
+
+    public void setSelectedModule(String module) {
+        if (StringUtils.isEmpty(module)) {
+            return;
+        }
+        selectRadio(module);
+        modelRadioPanel.revalidate();
+        modelRadioPanel.repaint();
     }
 
     private void applyComboBoxColors(JComboBox<String> comboBox) {
@@ -333,7 +586,6 @@ public class ApiKeyConfigurableUI {
 
     private void showModuleConfigDialog() {
         String selectedClient = (String) clientComboBox.getSelectedItem();
-        String selectedModule = (String) moduleComboBox.getSelectedItem();
 
         ModuleConfigDialog dialog = new ModuleConfigDialog(
                 mainPanel,
@@ -368,14 +620,6 @@ public class ApiKeyConfigurableUI {
 
     public void setPromptTypeComboBox(ComboBox<String> promptTypeComboBox) {
         this.promptTypeComboBox = promptTypeComboBox;
-    }
-
-    public ComboBox<String> getModuleComboBox() {
-        return moduleComboBox;
-    }
-
-    public void setModuleComboBox(ComboBox<String> moduleComboBox) {
-        this.moduleComboBox = moduleComboBox;
     }
 
     public JComboBox<String> getClientComboBox() {

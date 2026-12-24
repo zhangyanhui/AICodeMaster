@@ -14,6 +14,13 @@ public class PromptUtil {
     public static final String DEFAULT_PROMPT_2 = getPrompt3();
     public static final String DEFAULT_PROMPT_3 = getPrompt4();
 
+    /**
+     * 上次输出不合规时的追加提示，用于让模型按分隔符格式重新输出
+     */
+    public static final String RETRY_HINT = "\n\n你上一次的输出不符合要求。请严格遵守：最终提交信息必须且只能放在 "
+            + "<commit> 与 </commit> 之间，标签内只有一行且以类型前缀（feat:/fix:/docs:/style:/refactor:/perf:/test:/chore:）"
+            + "开头，标签外不要重复输出提交信息。请重新输出：";
+
     public static String constructPrompt(String diff) {
         String promptContent = "";
 
@@ -35,8 +42,34 @@ public class PromptUtil {
 
         // replace placeholder
         promptContent = promptContent.replace("{diff}", diff);
-        promptContent = promptContent.replace("{language}", settings.getCommitLanguage());
+        String commitLanguage = settings.getCommitLanguage();
+        promptContent = promptContent.replace("{language}", commitLanguage);
+        // 追加硬约束：用户自定义提示词无法保证模型稳定遵守输出格式与语言
+        promptContent = promptContent + buildOutputConstraint(commitLanguage);
         return promptContent;
+    }
+
+    /**
+     * 追加输出约束，拼在用户提示词末尾，优先级高于用户自身的措辞
+     */
+    private static String buildOutputConstraint(String commitLanguage) {
+        StringBuilder constraint = new StringBuilder();
+        constraint.append("\n\nAdditional constraints (higher priority than all requirements above):\n");
+        constraint.append("1. Wrap the final commit message in <commit> and </commit> tags. ");
+        constraint.append("Only the content between the tags is used; keep everything else (reasoning, drafts, examples) outside or omit it.\n");
+        constraint.append("2. Output exactly one single line inside the tags: the commit subject only (type + short description). ");
+        constraint.append("Do not output a body, bullet points, blank lines, footers, or any extra labels.\n");
+        constraint.append("3. Output only the final commit message. Do not output reasoning, analysis, drafts, ");
+        constraint.append("self-evaluation, or any explanatory sentences.\n");
+        constraint.append("4. Do not output labels such as \"Body:\", \"Description:\", \"Commit Message:\", ");
+        constraint.append("and do not restate the requirements or the examples above.\n");
+        constraint.append("5. The commit message must be written in ").append(commitLanguage)
+                .append("; only the type keyword (feat/fix/docs/style/refactor/perf/test/chore) stays in English.\n");
+        if (commitLanguage != null && (commitLanguage.toLowerCase().contains("chinese")
+                || commitLanguage.contains("中文"))) {
+            constraint.append("6. 该行必须使用简体中文，禁止输出英文句子。\n");
+        }
+        return constraint.toString();
     }
 
     private static String getPrompt4() {

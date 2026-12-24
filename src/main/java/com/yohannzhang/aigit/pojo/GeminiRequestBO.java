@@ -1,7 +1,5 @@
 package com.yohannzhang.aigit.pojo;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.util.List;
 
 /**
@@ -10,7 +8,6 @@ import java.util.List;
  * @author hmydk
  */
 public class GeminiRequestBO {
-    @JsonProperty("contents")
     private List<Content> contents;
 
     public List<Content> getContents() {
@@ -22,7 +19,6 @@ public class GeminiRequestBO {
     }
 
     public static class Content {
-        @JsonProperty("parts")
         private List<Part> parts;
 
         public Content(List<Part> parts) {
@@ -39,7 +35,6 @@ public class GeminiRequestBO {
     }
 
     public static class Part {
-        @JsonProperty("text")
         private String text;
 
         public Part(String text) {

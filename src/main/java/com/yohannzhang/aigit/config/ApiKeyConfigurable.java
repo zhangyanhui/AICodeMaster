@@ -25,7 +25,7 @@ public class ApiKeyConfigurable implements Configurable {
     @Nls(capitalization = Nls.Capitalization.Title)
     @Override
     public String getDisplayName() {
-        return "AI Code Master";
+        return "DSH Pilot";
     }
 
     //获取当前ui
@@ -45,10 +45,19 @@ public class ApiKeyConfigurable implements Configurable {
     @Override
     public boolean isModified() {
         return !settings.getSelectedClient().equals(ui.getClientComboBox().getSelectedItem())
-                || !settings.getSelectedModule().equals(ui.getModuleComboBox().getSelectedItem())
+                || !equalsModule(settings.getSelectedModule(), ui.getSelectedModule())
                 || !settings.getCommitLanguage().equals(ui.getLanguageComboBox().getSelectedItem())
+                || !settings.getDshCommand().equals(ui.getDshPath())
+                || !settings.getDshRegistry().equals(ui.getDshRegistry())
+                || !settings.getDshVersion().equals(ui.getDshVersion())
+                || !settings.getDshRuntimeDir().equals(ui.getDshRuntimeDir())
+                || settings.isDirectChat() != ui.isDirectChat()
                 || isCustomPromptsModified() || isCustomPromptModified() || isPromptTypeModified();
 //        return true;
+    }
+
+    private boolean equalsModule(String savedModule, String selectedModule) {
+        return savedModule == null ? selectedModule == null : savedModule.equals(selectedModule);
     }
 
     @Override
@@ -59,7 +68,7 @@ public class ApiKeyConfigurable implements Configurable {
 
         // 保存当前设置到临时变量
         String selectedClient = (String) ui.getClientComboBox().getSelectedItem();
-        String selectedModule = (String) ui.getModuleComboBox().getSelectedItem();
+        String selectedModule = ui.getSelectedModule();
         String commitLanguage = (String) ui.getLanguageComboBox().getSelectedItem();
 
         // 应用设置
@@ -67,6 +76,11 @@ public class ApiKeyConfigurable implements Configurable {
         settings.setSelectedModule(selectedModule);
         settings.addCustomModule(selectedClient, selectedModule);
         settings.setCommitLanguage(commitLanguage);
+        settings.setDshCommand(ui.getDshPath());
+        settings.setDshRegistry(ui.getDshRegistry());
+        settings.setDshVersion(ui.getDshVersion());
+        settings.setDshRuntimeDir(ui.getDshRuntimeDir());
+        settings.setDirectChat(ui.isDirectChat());
 
         // 保存prompt内容
         Object selectedPromptType = ui.getPromptTypeComboBox().getSelectedItem();
@@ -77,6 +91,8 @@ public class ApiKeyConfigurable implements Configurable {
         settings.setPromptType((String) selectedPromptType);
         //更新输出面板模型的赋值
         loadUiState(selectedClient, selectedModule);
+        // 通知已打开的工具窗刷新模型下拉等界面状态
+        settings.notifyChanged();
 
 
 
@@ -116,8 +132,13 @@ public class ApiKeyConfigurable implements Configurable {
     private void loadSettings() {
         if (ui != null) {
             ui.getClientComboBox().setSelectedItem(settings.getSelectedClient());
-            ui.getModuleComboBox().setSelectedItem(settings.getSelectedModule());
+            ui.setSelectedModule(settings.getSelectedModule());
             ui.getLanguageComboBox().setSelectedItem(settings.getCommitLanguage());
+            ui.setDshPath(settings.getDshCommand());
+            ui.setDshRegistry(settings.getDshRegistry());
+            ui.setDshVersion(settings.getDshVersion());
+            ui.setDshRuntimeDir(settings.getDshRuntimeDir());
+            ui.setDirectChat(settings.isDirectChat());
 
             // 设置表格数据
             loadCustomPrompts();

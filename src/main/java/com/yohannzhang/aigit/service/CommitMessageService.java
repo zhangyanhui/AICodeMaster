@@ -22,15 +22,21 @@ public class CommitMessageService {
         return aiService.checkNecessaryModuleConfigIsRight();
     }
 
-    public String generateCommitMessage(String diff) throws Exception {
-        String prompt = PromptUtil.constructPrompt(diff);
-        return aiService.generateCommitMessage(prompt);
+    public String generateCommitMessage(String diff, String retryHint) throws Exception {
+        return aiService.generateCommitMessage(buildPrompt(diff, retryHint));
     }
 
-    public void generateCommitMessageStream(String diff, Consumer<String> onNext, Consumer<Throwable> onError,Runnable onComplete) throws Exception {
+    public void generateCommitMessageStream(String diff, String retryHint, Consumer<String> onNext,
+                                            Consumer<Throwable> onError, Runnable onComplete) throws Exception {
+        aiService.generateCommitMessageStream(buildPrompt(diff, retryHint), onNext, onError, onComplete);
+    }
+
+    /**
+     * 组装提示词：首次生成只带原始提示词，重试时追加格式纠正提示
+     */
+    private String buildPrompt(String diff, String retryHint) {
         String prompt = PromptUtil.constructPrompt(diff);
-//        System.out.println(prompt);
-        aiService.generateCommitMessageStream(prompt, onNext, onError, onComplete);
+        return retryHint == null ? prompt : prompt + retryHint;
     }
 
     public boolean generateByStream() {

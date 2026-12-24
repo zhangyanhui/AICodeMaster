@@ -1,11 +1,13 @@
 package com.yohannzhang.aigit.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.yohannzhang.aigit.config.ApiKeySettings;
 import com.yohannzhang.aigit.constant.Constants;
 import com.yohannzhang.aigit.pojo.OpenAIRequestBO;
 import com.yohannzhang.aigit.service.AIService;
+import com.yohannzhang.aigit.util.JsonUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -87,14 +89,13 @@ public class CloudflareWorkersAIService implements AIService {
                 response.append(responseLine.trim());
             }
         }
-        ObjectMapper objectMapper = new ObjectMapper();
-        JsonNode jsonResponse = objectMapper.readTree(response.toString());
-        JsonNode choices = jsonResponse.path("choices");
-        if (choices.isArray() && !choices.isEmpty()) {
-            JsonNode firstChoices = choices.get(0);
-            JsonNode message = firstChoices.path("message");
-            JsonNode content = message.path("content");
-            return content.asText();
+        JsonObject jsonResponse = JsonUtil.parseObject(response.toString());
+        JsonArray choices = JsonUtil.array(jsonResponse, "choices");
+        if (choices != null && choices.size() > 0) {
+            JsonElement firstChoices = choices.get(0);
+            JsonElement message = JsonUtil.get(firstChoices, "message");
+            JsonElement content = JsonUtil.get(message, "content");
+            return JsonUtil.text(content);
         }
         return "sth error when request ai api";
     }
@@ -104,8 +105,7 @@ public class CloudflareWorkersAIService implements AIService {
         openAIRequestBO.setModel(module);
         openAIRequestBO.setMessages(List.of(new OpenAIRequestBO.OpenAIRequestMessage("user", textContent)));
 
-        ObjectMapper objectMapper1 = new ObjectMapper();
-        String jsonInputString = objectMapper1.writeValueAsString(openAIRequestBO);
+        String jsonInputString = JsonUtil.GSON.toJson(openAIRequestBO);
 
         URI uri = URI.create(url);
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();

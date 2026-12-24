@@ -1,11 +1,13 @@
 package com.yohannzhang.aigit.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.yohannzhang.aigit.config.ApiKeySettings;
 import com.yohannzhang.aigit.constant.Constants;
 import com.yohannzhang.aigit.pojo.GeminiRequestBO;
 import com.yohannzhang.aigit.service.AIService;
+import com.yohannzhang.aigit.util.JsonUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -92,16 +94,15 @@ public class GeminiService implements AIService {
             }
         }
 
-        ObjectMapper objectMapper = new ObjectMapper();
-        JsonNode jsonResponse = objectMapper.readTree(response.toString());
-        JsonNode candidates = jsonResponse.path("candidates");
-        if (candidates.isArray() && !candidates.isEmpty()) {
-            JsonNode firstCandidate = candidates.get(0);
-            JsonNode content = firstCandidate.path("content");
-            JsonNode parts = content.path("parts");
-            if (parts.isArray() && !parts.isEmpty()) {
-                JsonNode firstPart = parts.get(0);
-                return firstPart.path("text").asText();
+        JsonObject jsonResponse = JsonUtil.parseObject(response.toString());
+        JsonArray candidates = JsonUtil.array(jsonResponse, "candidates");
+        if (candidates != null && candidates.size() > 0) {
+            JsonElement firstCandidate = candidates.get(0);
+            JsonElement content = JsonUtil.get(firstCandidate, "content");
+            JsonArray parts = JsonUtil.array(content, "parts");
+            if (parts != null && parts.size() > 0) {
+                JsonElement firstPart = parts.get(0);
+                return JsonUtil.text(JsonUtil.get(firstPart, "text"));
             }
         }
         return "sth error when request ai api";
@@ -116,8 +117,7 @@ public class GeminiService implements AIService {
         GeminiRequestBO geminiRequestBO = new GeminiRequestBO();
         geminiRequestBO
                 .setContents(List.of(new GeminiRequestBO.Content(List.of(new GeminiRequestBO.Part(textContent)))));
-        ObjectMapper objectMapper1 = new ObjectMapper();
-        String jsonInputString = objectMapper1.writeValueAsString(geminiRequestBO);
+        String jsonInputString = JsonUtil.GSON.toJson(geminiRequestBO);
 
         URI uri = URI.create(apiUrl);
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
@@ -143,8 +143,7 @@ public class GeminiService implements AIService {
         GeminiRequestBO geminiRequestBO = new GeminiRequestBO();
         geminiRequestBO
                 .setContents(List.of(new GeminiRequestBO.Content(List.of(new GeminiRequestBO.Part(textContent)))));
-        ObjectMapper objectMapper1 = new ObjectMapper();
-        String jsonInputString = objectMapper1.writeValueAsString(geminiRequestBO);
+        String jsonInputString = JsonUtil.GSON.toJson(geminiRequestBO);
 
         URI uri = URI.create(apiUrl);
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
@@ -175,12 +174,12 @@ public class GeminiService implements AIService {
                 if (line.startsWith("data: ")) {
                     String jsonData = line.substring(6);
                     if (!"[DONE]".equals(jsonData)) {
-                        ObjectMapper mapper = new ObjectMapper();
-                        JsonNode root = mapper.readTree(jsonData);
-                        JsonNode candidates = root.path("candidates");
-                        if (candidates.isArray() && !candidates.isEmpty()) {
-                            String text = candidates.get(0).path("content").path("parts").get(0).path("text")
-                                    .asText();
+                        JsonObject root = JsonUtil.parseObject(jsonData);
+                        JsonArray candidates = JsonUtil.array(root, "candidates");
+                        if (candidates != null && candidates.size() > 0) {
+                            JsonElement content = JsonUtil.get(candidates.get(0), "content");
+                            JsonElement parts = JsonUtil.get(content, "parts");
+                            String text = JsonUtil.text(JsonUtil.get(parts.getAsJsonArray().get(0), "text"));
                             onNext.accept(text);
                         }
                     }
