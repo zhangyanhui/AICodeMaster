@@ -4,21 +4,19 @@ DSH Pilot 是 dsh（DeepSeek Harness）的 IntelliJ 平台扩展，把 dsh 的�
 
 ## 功能特点
 
-- **AI 生成提交信息**
-  - 在 Git 提交面板中分析已勾选的变更（包含新增、修改、删除文件摘要），一键生成规范提交信息。
-  - 优先读取 dsh 的模型路由与凭据直接调用模型 API，省去 dsh 冷启动；配置无法解析、路由不支持或直连失败时，自动回退到 `dsh --profile headless`，并通过 stdin 传入完整提示词；旧版 dsh 不支持 stdin 时自动改用位置参数重试（Windows 下直接由 node 启动 `bin.js`，避开 cmd.exe 限制）。
-  - 支持 DeepSeek Messages 协议，以及 pi-ai 的 `openai-completions`、`anthropic-messages` 协议。
-  - 支持自定义提示词模板、输出语言，以及工程根目录的 `commit-prompt.txt`。
-  - 默认模板生成单行提交信息，自定义模板可保留多行正文；自动清理思考过程、代码围栏和模型添加的 AI 标记，并统一以 `【AI辅助】` 结尾。
-  - 生成结果自动带当前分支名前缀，格式为 `分支名:提交信息`，例如 `main:fix: 修复登录时的空指针异常【AI辅助】`。
-  - 生成过程中按钮会切换为 `Stop Generation` 可用于取消；格式不合规时自动重试一次。
-- **dsh Web 窗口**
-  - 在右侧工具栏打开 DSH Pilot 工具窗口，插件在后台启动 `dsh --profile web` 并同时初始化 JCEF 加载其 Web UI，缩短首次进入等待。
-  - 当前项目会注册为 dsh 工作区，页面加载完成后自动选中，无需手动选择目录（存储格式不匹配时会跳过预置，可在 Web UI 中手动选择）。
-  - 启动页与错误页自动跟随 IDE 主题配色和字体；启动失败时可点击“重试启动”或“复制诊断信息”。
-  - 多轮对话、工具调用（读写项目文件、执行命令）、技能、斜杠命令与会话历史与 dsh Web 端保持一致。
-- **轻量配置**
-  - 设置页只保存提交信息提示词、输出语言与可选的 dsh 路径，不保存 API 密钥或模型配置。
+- **AI 生成提交信息**：分析已勾选的 Git 变更，一键生成带分支前缀和 `【AI辅助】` 后缀的规范提交信息；优先直连 dsh 模型，失败自动回退 headless；支持自定义提示词、输出语言与 `commit-prompt.txt`，生成中可取消。
+- **dsh Web 窗口**：在右侧工具栏内嵌 dsh Web UI，自动启动并选中当前项目为工作区；适配 IDE 主题，失败可重试并复制诊断信息。
+- **轻量配置**：仅保存提示词、输出语言与可选 dsh 路径，模型与密钥沿用 dsh。
+
+## 界面示例
+
+### AI 生成提交信息
+
+![AI 生成提交信息示例](images/commit-message-example.jpg)
+
+### dsh Web 窗口
+
+![dsh Web 窗口示例](images/dsh-web-example.jpg)
 
 ## 与 dsh 的关系
 

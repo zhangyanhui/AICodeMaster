@@ -9,6 +9,15 @@
 
     <description>
         <![CDATA[
+        DSH Pilot is a JetBrains IDE extension for dsh (DeepSeek Harness), bringing AI commit messages and the dsh Web agent UI into IntelliJ IDEA, PyCharm and other JetBrains IDEs. The plugin stores no credentials and reuses local dsh configuration.
+        <ul>
+            <li><b>AI Commit Message</b>: generates a conventional commit message with the current branch prefix from selected Git changes, ending with <code>【AI辅助】</code>; supports custom prompts and output language.</li>
+            <li><b>dsh Web Window</b>: opens the dsh Web UI in a tool window with the current project as workspace, following the IDE theme with retry and diagnostics on failure.</li>
+        </ul>
+        <p><b>Requires:</b> IntelliJ Platform 2021.3+ (IntelliJ IDEA / PyCharm, etc.), dsh 0.1.5+ runnable in terminal (<code>npm i -g @deepseek-ai/dsh</code>), Node.js 20+, and a model configured in dsh.</p>
+
+        <hr/>
+
         <h3>DSH Pilot — JetBrains IDE 的 dsh 扩展</h3>
         <p>把 <b>dsh（DeepSeek Harness）</b>接入 IntelliJ IDEA、PyCharm 等 JetBrains IDE，模型、接口地址与密钥沿用本机 dsh 配置，插件不保存密钥。</p>
         <ul>
@@ -16,29 +25,18 @@
             <li><b>dsh Web 窗口</b>：在 IDE 内直接使用 dsh Web UI 并自动打开当前项目，支持主题适配、失败重试与诊断复制。</li>
         </ul>
         <p><b>前置条件：</b>IntelliJ 平台 2021.3 及以上版本（IntelliJ IDEA / PyCharm 等），终端可执行 dsh 0.1.5+（<code>npm i -g @deepseek-ai/dsh</code>），Node.js 20+，且已在 dsh 中配置模型。</p>
-
-        <hr/>
-
-        <h3>DSH Pilot — dsh for JetBrains IDEs</h3>
-        <p>Integrates <b>dsh (DeepSeek Harness)</b> into JetBrains IDEs such as IntelliJ IDEA and PyCharm. Models, endpoints and API keys come from local dsh configuration; the plugin stores no credentials.</p>
-        <ul>
-            <li><b>AI Commit Message</b>: generates a conventional commit message with the current branch prefix from selected Git changes, ending with <code>【AI辅助】</code>; supports custom prompts and output language.</li>
-            <li><b>dsh Web Window</b>: opens the dsh Web UI in a tool window with the current project as workspace, following the IDE theme with retry and diagnostics on failure.</li>
-        </ul>
-        <p><b>Requires:</b> IntelliJ Platform 2021.3+ (IntelliJ IDEA / PyCharm, etc.), dsh 0.1.5+ runnable in terminal (<code>npm i -g @deepseek-ai/dsh</code>), Node.js 20+, and a model configured in dsh.</p>
     ]]>
     </description>
 
     <!-- Product and plugin compatibility requirements.
          Read more: https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
-    <depends optional="true" config-file="lang.xml">com.intellij.modules.lang</depends>
     <depends optional="true" config-file="vcs.xml">com.intellij.modules.vcs</depends>
     <depends optional="true" config-file="git4idea.xml">Git4Idea</depends>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.lang</depends>
     <!-- 工具窗口使用 JCEF 加载 dsh Web UI：新版 IDE 中 JCEF 是独立插件，需显式依赖；
          老版本 IDE 中 JCEF 内置于平台，没有该插件 id，因此声明为可选依赖 -->
-    <depends optional="true">com.intellij.modules.jcef</depends>
+    <depends optional="true" config-file="jcef.xml">com.intellij.modules.jcef</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <!-- 设置页只配置提交信息提示词、输出语言与可选的 dsh 路径，模型/地址仍由 dsh 自己管理 -->
