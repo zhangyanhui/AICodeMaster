@@ -126,7 +126,7 @@ main:docs: 更新 README 并补充使用说明
 
 ## 贡献与反馈
 
-如果你在使用过程中遇到问题或有改进建议，请提交 issue 到我们的 GitHub 仓库：[https://github.com/zhangyanhui/AICodeMaster](https://github.com/zhangyanhui/AICodeMaster)
+如果你在使用过程中遇到问题或有改进建议，请提交 issue 到我们的 GitHub 仓库：[[https://github.com/zhangyanhui/AICodeMaster]
 
 我们欢迎任何形式的贡献，包括但不限于：
 
