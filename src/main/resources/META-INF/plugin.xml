@@ -5,75 +5,27 @@
     <name>DSH Pilot</name>
 
     <vendor email="yohannzhang@qq.com">yohannzhang</vendor>
-    <version>2.1.5</version>
+    <version>2.4.2</version>
 
     <description>
         <![CDATA[
-        <h3>DSH Pilot — Your AI Coding Assistant for IntelliJ IDEA</h3>
-        <p><strong>DSH Pilot is an extension of dsh (DeepSeek Harness)</strong>, bringing the dsh coding agent into IntelliJ IDEA.</p>
-        <p>Available inside the IDE: multi-turn agent conversations, tool use (reading and editing project files, running commands), skills, automatic context compaction and persistent sessions.
-            dsh web-only interactive commands such as <code>/compact</code>, <code>/goal</code>, <code>/plan</code> and <code>/permission</code> are not available, because the IDE integration runs over ACP.</p>
-        <p><strong>dsh runtime:</strong> the plugin ships its own dsh runtime and prepares it on first use, so installing dsh manually is optional.
-            An existing dsh 0.1.5 or newer is reused as is; older versions cannot initialize the ACP profile and are skipped automatically.
-            Node.js 20+ is required. For intranet setups, the npm registry, dsh version and runtime directory can be configured in the settings.</p>
-        <p>DSH Pilot brings AI directly into your IntelliJ IDEA workflow with two focused capabilities:</p>
+        <h3>DSH Pilot — JetBrains IDE 的 dsh 扩展</h3>
+        <p>把 <b>dsh（DeepSeek Harness）</b>接入 IntelliJ IDEA、PyCharm 等 JetBrains IDE，模型、接口地址与密钥沿用本机 dsh 配置，插件不保存密钥。</p>
         <ul>
-            <li><strong>AI Commit Message Generation</strong>: Analyze your Git changes and generate clear, conventional commit messages in one click.</li>
-            <li><strong>AI Chat Window</strong>: A dsh agent driven chat window in a dedicated tool window. Attach project files as context, keep multi-turn conversation history, and get answers with syntax-highlighted code.</li>
+            <li><b>AI 提交信息</b>：根据 Git 变更生成带分支前缀和 <code>【AI辅助】</code> 后缀的规范提交信息，支持自定义提示词与输出语言。</li>
+            <li><b>dsh Web 窗口</b>：在 IDE 内直接使用 dsh Web UI 并自动打开当前项目，支持主题适配、失败重试与诊断复制。</li>
         </ul>
-
-        <h3>Supported AI Models:</h3>
-        <ul>
-            <li>OpenAI API (GPT-4, GPT-3.5 and compatible endpoints)</li>
-            <li>Google Gemini</li>
-            <li>DeepSeek</li>
-            <li>Alibaba Cloud Model Studio (百炼)</li>
-            <li>SiliconFlow Model Hub</li>
-            <li>Cloudflare Workers AI</li>
-            <li>Ollama (Local LLMs)</li>
-            <li>vLLM (Self-hosted)</li>
-        </ul>
-
-        <h3>Getting Started:</h3>
-        <ul>
-            <li>Open <em>Settings &gt; Tools &gt; DSH Pilot</em> to configure your API key, endpoint and model.</li>
-            <li>In the commit panel, click <em>Generate AI Commit Message</em> to create a commit message from your changes.</li>
-            <li>Open the <em>DSH Pilot</em> tool window on the right side to start a conversation.</li>
-        </ul>
+        <p><b>前置条件：</b>IntelliJ 平台 2021.3 及以上版本（IntelliJ IDEA / PyCharm 等），终端可执行 dsh 0.1.5+（<code>npm i -g @deepseek-ai/dsh</code>），Node.js 20+，且已在 dsh 中配置模型。</p>
 
         <hr/>
 
-        <h3>DSH Pilot — 你的 IntelliJ IDEA AI 编程助手</h3>
-        <p><strong>DSH Pilot 是 dsh（DeepSeek Harness）的扩展</strong>，把 dsh 编程智能体接入 IntelliJ IDEA。</p>
-        <p>在 IDE 内可用：多轮智能体对话、工具调用（读写项目文件、执行命令）、技能、上下文自动压缩、会话持久化。
-            dsh Web 端独有的交互命令（<code>/compact</code>、<code>/goal</code>、<code>/plan</code>、<code>/permission</code>）不可用，因为 IDE 集成走的是 ACP 通道。</p>
-        <p><strong>dsh 运行环境：</strong>插件自带 dsh 运行时，首次使用时自动准备，不需要手动安装。
-            本机已装 0.1.5 及以上版本会直接复用；更早的版本无法初始化 ACP profile，会自动跳过并改用插件自带的运行时。
-            本机需要 Node.js 20 及以上版本；内网环境可在设置中配置 npm 源、dsh 版本与运行时目录。</p>
-        <p>插件将 AI 能力融入 IntelliJ IDEA 开发流程，聚焦两个核心功能：</p>
+        <h3>DSH Pilot — dsh for JetBrains IDEs</h3>
+        <p>Integrates <b>dsh (DeepSeek Harness)</b> into JetBrains IDEs such as IntelliJ IDEA and PyCharm. Models, endpoints and API keys come from local dsh configuration; the plugin stores no credentials.</p>
         <ul>
-            <li><strong>AI 生成提交信息</strong>：分析 Git 代码变更，一键生成简洁、规范的提交信息。</li>
-            <li><strong>AI 对话窗口</strong>：由 dsh 智能体驱动的专属工具窗口，支持添加项目文件作为上下文、保留多轮对话历史，并以代码高亮形式返回答案。</li>
+            <li><b>AI Commit Message</b>: generates a conventional commit message with the current branch prefix from selected Git changes, ending with <code>【AI辅助】</code>; supports custom prompts and output language.</li>
+            <li><b>dsh Web Window</b>: opens the dsh Web UI in a tool window with the current project as workspace, following the IDE theme with retry and diagnostics on failure.</li>
         </ul>
-
-        <h3>支持的 AI 模型：</h3>
-        <ul>
-            <li>OpenAI API（GPT-4、GPT-3.5 及兼容接口）</li>
-            <li>Google Gemini</li>
-            <li>DeepSeek</li>
-            <li>阿里云百炼</li>
-            <li>SiliconFlow 模型库</li>
-            <li>Cloudflare Workers AI</li>
-            <li>Ollama（本地大模型）</li>
-            <li>vLLM（自托管模型服务）</li>
-        </ul>
-
-        <h3>使用方式：</h3>
-        <ul>
-            <li>在 <em>设置(Settings) &gt; Tools &gt; DSH Pilot</em> 中配置 API 密钥、接口地址及模型参数。</li>
-            <li>在提交面板点击「Generate AI Commit Message」按钮，根据代码变更生成提交信息。</li>
-            <li>打开右侧 <em>DSH Pilot</em> 工具窗口，开始与 AI 对话。</li>
-        </ul>
+        <p><b>Requires:</b> IntelliJ Platform 2021.3+ (IntelliJ IDEA / PyCharm, etc.), dsh 0.1.5+ runnable in terminal (<code>npm i -g @deepseek-ai/dsh</code>), Node.js 20+, and a model configured in dsh.</p>
     ]]>
     </description>
 
@@ -83,30 +35,23 @@
     <depends optional="true" config-file="vcs.xml">com.intellij.modules.vcs</depends>
     <depends optional="true" config-file="git4idea.xml">Git4Idea</depends>
     <depends>com.intellij.modules.platform</depends>
-    <depends>com.intellij.modules.java</depends>
     <depends>com.intellij.modules.lang</depends>
-    <!-- 工具窗口使用 JCEF 渲染 Markdown：新版 IDE 中 JCEF 是独立插件，需显式依赖；
+    <!-- 工具窗口使用 JCEF 加载 dsh Web UI：新版 IDE 中 JCEF 是独立插件，需显式依赖；
          老版本 IDE 中 JCEF 内置于平台，没有该插件 id，因此声明为可选依赖 -->
     <depends optional="true">com.intellij.modules.jcef</depends>
 
-
-
     <extensions defaultExtensionNs="com.intellij">
-        <!--        <projectService serviceImplementation="com.yohannzhang.aigit.ui.AIGuiComponent"/>-->
-        <!--        <applicationConfigurable instance="config.com.yohannzhang.aigit.ApiKeyConfigurable"-->
-        <!--            displayName="AI Git Commit"/>-->
-        <applicationConfigurable instance="com.yohannzhang.aigit.config.ApiKeyConfigurable"
-                                 id="aigit.settings"
+        <!-- 设置页只配置提交信息提示词、输出语言与可选的 dsh 路径，模型/地址仍由 dsh 自己管理 -->
+        <applicationConfigurable instance="com.yohannzhang.aigit.config.PromptConfigurable"
+                                 id="dshpilot.prompt"
                                  displayName="DSH Pilot"
                                  groupId="Tools"/>
-        <applicationService serviceImplementation="com.yohannzhang.aigit.config.ApiKeySettings"/>
+        <applicationService serviceImplementation="com.yohannzhang.aigit.config.PromptSettings"/>
 
-        <applicationService serviceImplementation="com.yohannzhang.aigit.config.ChatHistoryService"/>
-
-        <!-- 注册工具窗口 -->
-        <toolWindow id="AICodeMaster" icon="/icons/git-commit-logo.svg"
+        <!-- 唯一工具窗口：加载 dsh 自带 Web UI -->
+        <toolWindow id="DSHWebChat" icon="/icons/code_action.svg"
                     anchor="right"
-                    factoryClass="com.yohannzhang.aigit.ui.WebChatWindowFactory"/>
+                    factoryClass="com.yohannzhang.aigit.ui.DshWebWindowFactory"/>
     </extensions>
 
     <actions>
@@ -116,7 +61,7 @@
                 class="com.yohannzhang.aigit.action.GenerateCommitMessageAction"
                 text="Generate AI Commit Message"
                 icon="/icons/git-commit-logo.svg"
-                description="Generate a commit message using AI">
+                description="Generate a commit message using dsh">
             <add-to-group group-id="Vcs.MessageActionGroup" anchor="first"/>
         </action>
 
@@ -126,16 +71,40 @@
     <change-notes>
         <![CDATA[
         <ul>
-            <li>新增代码高亮功能，提升代码阅读体验。</li>
-            <li>增加复制按钮，方便快速复制生成的代码或文本内容。</li>
-            <li>全面实现双语支持，界面和提示信息同时显示中英文。</li>
+            <li>修复 IntelliJ 2021.3（build 213，包括 PyCharm 2021.3）打开 dsh Web 窗口白屏：兼容旧版 JCEF（Chromium 89）无法解析的 class static block、现代 JS API（Promise.withResolvers、AbortSignal.any、structuredClone 等）与新正则语法，并补充脚本注入拦截；JCEF 不可用或初始化失败时展示带重试与诊断信息的说明页。</li>
+            <li>优化首次打开 dsh Web 窗口的加载速度：dsh 进程启动与 JCEF 初始化并行，自动选工作区改为页面加载完成后立即注入并缩短轮询间隔。</li>
+            <li>兼容 IntelliJ 平台 2021.3（build 213）及以上版本，包括 PyCharm 2021.3+；移除对 Java 插件的强制依赖，改为 Java 11 字节码。</li>
+            <li>占位页/错误页自适应 IDE 主题配色与字体；错误页新增“重试启动”“复制诊断信息”，并支持在设置页指定 dsh 路径及检测路径/版本。</li>
+            <li>改进 Windows 下 dsh 探测：读取注册表 PATH 并展开环境变量、兼容中文路径输出、扫描自定义 Node 目录，并支持通过 <code>DSH_PATH</code> 手动指定 dsh 路径，修复误报“未找到 dsh”。</li>
+            <li>兼容不支持 <code>--no-open</code> 的旧版 dsh：dsh web 启动报 <code>unknown option '--no-open'</code> 时自动去掉该参数重试。</li>
+            <li>兼容旧版 dsh（0.1.5 及更早）：当 headless 不支持 stdin 并提示 <code>a task is required</code> 时，自动改用位置参数重试；Windows 下直接通过 node 启动 dsh 的 <code>bin.js</code>，避开 cmd.exe 的引号与命令行长度限制。</li>
+            <li>修复部分 dsh 版本把 headless 的 <code>-</code> 当作任务内容的问题：改为无位置参数启动，通过 stdin 传入完整提示词。</li>
+            <li>提交信息末尾统一追加 <code>【AI辅助】</code> 标识：提示词要求模型输出，代码层兜底补全并去重。</li>
+            <li>提交信息增加合法格式校验：模型返回问候语或无关内容时不再写入提交信息框，而是提示检查模型配置。</li>
+            <li>提交信息恢复当前分支名前缀，格式为 <code>分支名:type: 描述</code>。</li>
+            <li>生成提交信息时优先读取 dsh 配置直连模型 API，失败时自动回退 dsh headless。</li>
+            <li>自定义提示词模板支持保留多行正文；默认模板仍输出单行 <code>&lt;commit&gt;</code> 提交信息。</li>
+            <li>设置页只保留提示词模板、输出语言与工程级 <code>commit-prompt.txt</code>，模型与密钥统一由 dsh 管理。</li>
+            <li>对话窗口统一加载 dsh Web UI，并自动将当前项目设为工作区。</li>
         </ul>
 
         <h3>Changelog</h3>
         <ul>
-            <li>Added code highlighting to enhance code reading experience.</li>
-            <li>Added copy button for quick copying of generated code or text content.</li>
-            <li>Implemented full bilingual support; interface and prompt messages display both Chinese and English.</li>
+            <li>Fix blank dsh Web window on IntelliJ 2021.3 (build 213, including PyCharm 2021.3): old JCEF (Chromium 89) cannot parse class static blocks, newer JS APIs (Promise.withResolvers, AbortSignal.any, structuredClone, etc.) or modern regex syntax; scripts are now intercepted and rewritten with polyfills, and JCEF failures show a retryable diagnostics page instead of a blank panel.</li>
+            <li>Faster first open of the dsh Web window: dsh process startup now overlaps JCEF initialization, and auto workspace selection is injected as soon as the page finishes loading with a shorter polling interval.</li>
+            <li>Support IntelliJ Platform 2021.3 (build 213) and newer, including PyCharm 2021.3+; drop the mandatory Java plugin dependency and target Java 11 bytecode.</li>
+            <li>Loading/error pages now follow IDE theme colors and font; the failure page adds Retry and Copy Diagnostics actions, and settings support a custom dsh path with path/version detection.</li>
+            <li>Improved dsh discovery on Windows: reads registry PATH, expands environment variables, handles non-ASCII path output, scans custom Node directories, and supports the <code>DSH_PATH</code> override to fix false "dsh not found" errors.</li>
+            <li>Support older dsh versions without <code>--no-open</code>: when dsh web fails with <code>unknown option '--no-open'</code>, retry automatically without that flag.</li>
+            <li>Support older dsh versions (0.1.5 and earlier): when headless rejects stdin with <code>a task is required</code>, retry with the prompt as a positional argument; on Windows, launch dsh's <code>bin.js</code> directly through node to avoid cmd.exe quoting and length limits.</li>
+            <li>Fix older dsh versions treating the headless <code>-</code> argument as the task text: launch without a positional argument and pass the full prompt through stdin.</li>
+            <li>Generated commit messages now end with <code>【AI辅助】</code>; the prompt requests it and post-processing appends it once without duplicates.</li>
+            <li>Reject non-conventional model responses such as greetings instead of treating them as commit messages.</li>
+            <li>Restored the current branch prefix in generated commit messages (<code>branch:type: subject</code>).</li>
+            <li>Commit messages now prefer direct model calls using dsh configuration, falling back to dsh headless automatically.</li>
+            <li>Custom prompt templates can keep multi-line bodies; the default template still returns a single-line <code>&lt;commit&gt;</code> message.</li>
+            <li>Settings now only cover prompt template, output language and project-level <code>commit-prompt.txt</code>; models and credentials stay in dsh.</li>
+            <li>The chat window loads the dsh Web UI and registers the current project as its workspace automatically.</li>
         </ul>
     ]]>
     </change-notes>

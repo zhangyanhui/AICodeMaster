@@ -1,12 +1,12 @@
 package com.yohannzhang.aigit.action;
 
 import com.intellij.icons.AllIcons;
-import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.Presentation;
 import com.intellij.openapi.actionSystem.impl.ActionButton;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.progress.Task;
@@ -17,7 +17,7 @@ import com.intellij.openapi.vcs.VcsDataKeys;
 import com.intellij.openapi.vcs.changes.Change;
 import com.intellij.openapi.vcs.ui.CommitMessage;
 import com.intellij.vcs.commit.AbstractCommitWorkflowHandler;
-import com.yohannzhang.aigit.config.ApiKeySettings;
+import com.yohannzhang.aigit.config.PromptSettings;
 import com.yohannzhang.aigit.constant.Constants;
 import com.yohannzhang.aigit.service.CommitMessageService;
 import com.yohannzhang.aigit.util.GItCommitUtil;
@@ -25,16 +25,16 @@ import com.yohannzhang.aigit.util.IdeaDialogUtil;
 import com.yohannzhang.aigit.util.PromptUtil;
 import git4idea.GitLocalBranch;
 import git4idea.repo.GitRepository;
-import git4idea.repo.GitRepositoryChangeListener;
 import git4idea.repo.GitRepositoryManager;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,17 +44,26 @@ import java.util.regex.Pattern;
  * 继承自 AnAction 以集成到 IDEA 的操作系统中
  */
 public class GenerateCommitMessageAction extends AnAction {
+    private static final Logger LOG = Logger.getInstance(GenerateCommitMessageAction.class);
     private static final String DEFAULT_TEXT = "Generate AI Commit Message";
     private static final String PROCESSING_TEXT = "Stop Generation";
-    // 格式不合格时的最大重试次数（总请求次数 = MAX_RETRY + 1）
-    private static final int MAX_RETRY = 2;
-    private static final String CANCELLED_MESSAGE = "Generation cancelled by user";
+    private static final String AI_ASSIST_SUFFIX = "【AI辅助】";
+    // 格式不合格时的最大重试次数（总请求次数 = MAX_RETRY + 1），控制重试次数
+    private static final int MAX_RETRY = 1;
     private static final String COMMIT_OPEN_TAG = "<commit>";
     // 模型被要求把最终提交信息放在 <commit>...</commit> 之间
     private static final Pattern COMMIT_BLOCK_PATTERN = Pattern.compile("<commit>([\\s\\S]*?)</commit>");
-    // 合法提交信息首行：类型(可选 scope): 非空标题
+    // 合法提交信息首行：可选单号前缀 + 类型(可选 scope): 非空标题
     private static final Pattern VALID_COMMIT_PATTERN = Pattern.compile(
-            "^\\s*(?:feat|fix|docs|style|refactor|perf|test|chore)(?:\\([^)]*\\))?!?:\\s*\\S");
+            "(?i)^\\s*(?:[A-Za-z][A-Za-z0-9]*[-_]\\d+[:：]?\\s*)?"
+                    + "(?:feat|fix|docs|style|refactor|perf|test|chore)(?:\\([^)]*\\))?!?:\\s*\\S");
+    private static final Pattern COMMIT_TYPE_PREFIX_PATTERN = Pattern.compile(
+            "(?i)^(\\s*(?:[A-Za-z][A-Za-z0-9]*[-_]\\d+[:：]?\\s*)?)(feat|fix|docs|style|refactor|perf|test|chore)");
+    // AI 标记只按行尾/独立行识别，避免误伤 "支持AI辅助" 这类正常描述
+    private static final Pattern AI_FOOTER_ONLY_LINE_PATTERN = Pattern.compile(
+            "(?i)^[\\s\\-*•·>#]*(?:[【\\[]?\\s*AI\\s*辅助\\s*[】\\]]?|generated\\s+by\\s+ai|ai-generated)[\\s*＊]*$");
+    private static final Pattern AI_FOOTER_SUFFIX_PATTERN = Pattern.compile(
+            "(?i)(?:\\s*[【\\[]\\s*AI\\s*辅助\\s*[】\\]]|\\s+AI\\s*辅助\\s*[*＊])[\\s*＊]*$");
     private volatile boolean isProcessing = false;
     private final AtomicReference<ProgressIndicator> currentIndicator = new AtomicReference<>();
     private final AtomicReference<CommitMessage> currentCommitMessage = new AtomicReference<>();
@@ -177,13 +186,9 @@ public class GenerateCommitMessageAction extends AnAction {
         setProcessingState(e, true);
 
         try {
-            CommitMessageService commitMessageService = new CommitMessageService();
-
-            if (!commitMessageService.checkNecessaryModuleConfigIsRight()) {
-                IdeaDialogUtil.handleModuleNecessaryConfigIsWrong(project);
-                restoreButtonState(e, false);
-                return;
-            }
+            String basePath = project.getBasePath();
+            Path workingDir = basePath == null ? Paths.get(".") : Paths.get(basePath);
+            CommitMessageService commitMessageService = new CommitMessageService(workingDir);
 
             AbstractCommitWorkflowHandler<?, ?> commitWorkflowHandler = (AbstractCommitWorkflowHandler<?, ?>) e.getData(
                     VcsDataKeys.COMMIT_WORKFLOW_HANDLER);
@@ -209,11 +214,8 @@ public class GenerateCommitMessageAction extends AnAction {
 
             CommitMessage commitMessage = getCommitMessage(e);
 
-            // 清空commit message
-            commitMessage.setCommitMessage("");
-
-            List<Change> includedChanges = commitWorkflowHandler.getUi().getIncludedChanges();
-            List<FilePath> includedUnversionedFiles = commitWorkflowHandler.getUi().getIncludedUnversionedFiles();
+            List<Change> includedChanges = new ArrayList<>(commitWorkflowHandler.getUi().getIncludedChanges());
+            List<FilePath> includedUnversionedFiles = new ArrayList<>(commitWorkflowHandler.getUi().getIncludedUnversionedFiles());
 
             if (includedChanges.isEmpty() && includedUnversionedFiles.isEmpty()) {
                 commitMessage.setCommitMessage(Constants.NO_FILE_SELECTED);
@@ -221,27 +223,50 @@ public class GenerateCommitMessageAction extends AnAction {
                 return;
             }
 
+            commitMessage.setCommitMessage("");
+            currentCommitMessage.set(commitMessage);
             String branchName = branch.getName();
             if (branchName == null) {
                 branchName = "unknown";
             }
-            commitMessage.setCommitMessage("");
-            currentCommitMessage.set(commitMessage);
+            final String finalBranchName = branchName;
             commitMessage.setCommitMessage(branchName + ":" + Constants.GENERATING_COMMIT_MESSAGE);
 
-            String diff = GItCommitUtil.computeDiff(includedChanges, includedUnversionedFiles, project);
-
-            String finalBranchName = branchName;
+            boolean singleLineOutput = PromptSettings.getInstance().isDefaultTemplate(workingDir);
             ProgressManager.getInstance().run(new Task.Backgroundable(project, Constants.TASK_TITLE, true) {
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
                     currentIndicator.set(indicator);
-                    
+
                     try {
-                        // 流式与非流式都先拿到全部输出，再统一截取；格式不合规则追加提示重试
-                        String generated = commitMessageService.generateByStream()
-                                ? generateStreaming(commitMessageService, diff, indicator)
-                                : generateBlocking(commitMessageService, diff, indicator);
+                        if (!commitMessageService.isDshAvailable()) {
+                            ApplicationManager.getApplication().invokeLater(() -> {
+                                IdeaDialogUtil.handleDshNotFound(project);
+                                restoreButtonState(e, false);
+                            });
+                            return;
+                        }
+
+                        if (indicator.isCanceled()) {
+                            ApplicationManager.getApplication().invokeLater(() -> restoreButtonState(e, true));
+                            return;
+                        }
+
+                        // 新版 IDEA 禁止在 EDT 上读取 VCS 旧版本内容，diff 必须在后台线程计算
+                        String diff = GItCommitUtil.computeDiff(includedChanges, includedUnversionedFiles, project);
+                        LOG.info("提交信息生成: 模板=" + (singleLineOutput ? "默认" : "自定义")
+                                + ", 变更=" + includedChanges.size()
+                                + ", 未跟踪=" + includedUnversionedFiles.size()
+                                + ", diff 长度=" + diff.length());
+
+                        if (indicator.isCanceled()) {
+                            ApplicationManager.getApplication().invokeLater(() -> restoreButtonState(e, true));
+                            return;
+                        }
+
+                        // 模型一次性返回完整结果，统一截取；格式不合规则追加提示重试
+                        String generated = generateBlocking(commitMessageService, diff, indicator, singleLineOutput);
+                        LOG.info("提交信息生成结果: " + preview(generated));
 
                         if (indicator.isCanceled()) {
                             ApplicationManager.getApplication().invokeLater(() -> restoreButtonState(e, true));
@@ -249,7 +274,7 @@ public class GenerateCommitMessageAction extends AnAction {
                         }
 
                         ApplicationManager.getApplication().invokeLater(() -> {
-                            commitMessage.setCommitMessage(buildFinalMessage(finalBranchName, generated));
+                            commitMessage.setCommitMessage(finalBranchName + ":" + buildFinalMessage(generated, singleLineOutput));
                             restoreButtonState(e, false);
                             // 强制更新UI
                             SwingUtilities.invokeLater(() -> {
@@ -263,33 +288,24 @@ public class GenerateCommitMessageAction extends AnAction {
                         ApplicationManager.getApplication().invokeLater(() -> {
                             IdeaDialogUtil.showWarning(project, ex.getMessage() + "\n ----Please check your module config.",
                                     "AI Commit Message Warning");
-                            restoreButtonState(e, false);
+                            restoreButtonState(e, true);
                         });
                     } catch (Exception ex) {
-                        if (!(ex instanceof RuntimeException && CANCELLED_MESSAGE.equals(ex.getMessage()))) {
-                            ApplicationManager.getApplication().invokeLater(() -> {
-                                IdeaDialogUtil.showError(project, "Error generating commit message: " + ex.getMessage(), "Error");
-                                restoreButtonState(e, false);
-                                // 强制更新UI
-                                SwingUtilities.invokeLater(() -> {
-                                    if (e.getPresentation().getIcon() != DEFAULT_ICON) {
-                                        e.getPresentation().setIcon(DEFAULT_ICON);
-                                        updateButtonUI(e);
-                                    }
-                                });
+                        boolean cancelled = indicator.isCanceled();
+                        ApplicationManager.getApplication().invokeLater(() -> {
+                            if (!cancelled) {
+                                IdeaDialogUtil.showError(project,
+                                        "Error generating commit message: " + ex.getMessage(), "Error");
+                            }
+                            restoreButtonState(e, true);
+                            // 强制更新UI
+                            SwingUtilities.invokeLater(() -> {
+                                if (e.getPresentation().getIcon() != DEFAULT_ICON) {
+                                    e.getPresentation().setIcon(DEFAULT_ICON);
+                                    updateButtonUI(e);
+                                }
                             });
-                        } else {
-                            ApplicationManager.getApplication().invokeLater(() -> {
-                                restoreButtonState(e, true);
-                                // 强制更新UI
-                                SwingUtilities.invokeLater(() -> {
-                                    if (e.getPresentation().getIcon() != DEFAULT_ICON) {
-                                        e.getPresentation().setIcon(DEFAULT_ICON);
-                                        updateButtonUI(e);
-                                    }
-                                });
-                            });
-                        }
+                        });
                     }
                 }
             });
@@ -300,77 +316,70 @@ public class GenerateCommitMessageAction extends AnAction {
     }
 
     /**
-     * 流式生成：流式过程中只在内存拼接，不刷新面板，等清洗校验完成后再一次性写入
+     * 调用模型生成提交信息（优先直连，失败回退 dsh headless），格式不合格时追加提示重试
      */
-    private String generateStreaming(CommitMessageService service, String diff, ProgressIndicator indicator) throws Exception {
-        String extracted = "";
+    private String generateBlocking(CommitMessageService service, String diff, ProgressIndicator indicator,
+                                    boolean singleLineOutput) throws Exception {
+        String lastResponse = "";
         for (int attempt = 0; attempt <= MAX_RETRY && !indicator.isCanceled(); attempt++) {
-            StringBuilder rawOutput = new StringBuilder();
-            AtomicBoolean completed = new AtomicBoolean(false);
-            AtomicReference<Throwable> failure = new AtomicReference<>();
-
-            service.generateCommitMessageStream(diff, attempt == 0 ? null : PromptUtil.RETRY_HINT,
-                    token -> {
-                        if (indicator.isCanceled()) {
-                            throw new RuntimeException(CANCELLED_MESSAGE);
-                        }
-                        // 在回调线程内拼接，保证流结束时拿到的始终是完整输出
-                        synchronized (rawOutput) {
-                            rawOutput.append(token);
-                        }
-                    },
-                    error -> {
-                        failure.set(error);
-                        completed.set(true);
-                    },
-                    () -> completed.set(true));
-
-            while (!completed.get() && !indicator.isCanceled()) {
-                try {
-                    Thread.sleep(100);
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-
-            if (indicator.isCanceled()) {
-                return "";
-            }
-            Throwable error = failure.get();
-            if (error != null) {
-                throw new RuntimeException(error.getMessage() == null ? error.toString() : error.getMessage());
-            }
-
-            String rawText;
-            synchronized (rawOutput) {
-                rawText = rawOutput.toString();
-            }
-            extracted = extractCommitMessage(rawText);
+            String response = service.generateCommitMessage(diff,
+                    attempt == 0 ? null : PromptUtil.RETRY_HINT, indicator);
+            lastResponse = response == null ? "" : response;
+            String extracted = extractCommitMessage(response, singleLineOutput);
             if (isValidCommitMessage(extracted)) {
-                break;
+                return extracted;
             }
+            LOG.info("提交信息格式校验未通过: attempt=" + (attempt + 1)
+                    + ", 原始返回=" + preview(lastResponse));
         }
-        return extracted;
+        if (indicator.isCanceled()) {
+            return "";
+        }
+        LOG.warn("模型未返回合法提交信息: " + preview(lastResponse));
+        throw new IOException("模型未返回合法的提交信息（首行需为 feat:/fix:/docs: 等类型前缀）。"
+                + "请检查 dsh 模型配置或日志，原始返回：" + preview(lastResponse));
+    }
+
+    private String buildFinalMessage(String content, boolean singleLineOutput) {
+        if (content == null) {
+            return "";
+        }
+        String cleaned = cleanCommitText(content);
+        String message = singleLineOutput ? extractCommitSubject(cleaned) : trimToCommitStart(cleaned);
+        if (message.isEmpty()) {
+            message = cleaned.trim();
+        }
+        return appendAiAssistSuffix(message, singleLineOutput);
     }
 
     /**
-     * 非流式生成：同样做格式校验与重试
+     * 统一追加 AI 标识：先清掉模型自带的各种 AI 标记，再只追加一次，避免缺失或重复
      */
-    private String generateBlocking(CommitMessageService service, String diff, ProgressIndicator indicator) throws Exception {
-        String extracted = "";
-        for (int attempt = 0; attempt <= MAX_RETRY && !indicator.isCanceled(); attempt++) {
-            String response = service.generateCommitMessage(diff, attempt == 0 ? null : PromptUtil.RETRY_HINT);
-            extracted = extractCommitMessage(response);
-            if (isValidCommitMessage(extracted)) {
-                break;
-            }
+    private String appendAiAssistSuffix(String message, boolean singleLineOutput) {
+        if (message == null || message.isBlank()) {
+            return "";
         }
-        return extracted;
+        String normalized = message;
+        String previous;
+        do {
+            previous = normalized;
+            normalized = stripAiFooter(normalized).trim();
+        } while (!normalized.equals(previous));
+        if (normalized.isEmpty()) {
+            return "";
+        }
+        if (!singleLineOutput && normalized.contains("\n")) {
+            return normalized + "\n\n" + AI_ASSIST_SUFFIX;
+        }
+        return normalized + AI_ASSIST_SUFFIX;
     }
 
-    private String buildFinalMessage(String branchName, String content) {
-        return branchName + ":" + (content == null ? "" : content.trim());
+    private String preview(String text) {
+        if (text == null) {
+            return "";
+        }
+        String single = text.replaceAll("\\s+", " ").trim();
+        return single.length() <= 200 ? single : single.substring(0, 200) + "...";
     }
 
     /**
@@ -378,9 +387,9 @@ public class GenerateCommitMessageAction extends AnAction {
      * 1. 优先取 <commit>...</commit> 之间的内容（提示词要求模型把最终答案放在这对标签内）；
      * 2. 只有开标签时，取最后一个开标签之后的内容；
      * 3. 完全没有标签时退回全文，交给清洗链兜底。
-     * 多个标签块时优先返回格式校验通过的块。
+     * 多个标签块时优先返回格式校验通过的块；默认模板只保留单行标题，自定义模板保留正文等格式。
      */
-    private String extractCommitMessage(String content) {
+    private String extractCommitMessage(String content, boolean singleLineOutput) {
         if (content == null) {
             return "";
         }
@@ -399,17 +408,21 @@ public class GenerateCommitMessageAction extends AnAction {
                     : normalized);
         }
 
-        String firstCleaned = null;
+        String fallback = "";
         for (String candidate : candidates) {
             String cleaned = cleanCommitText(candidate);
-            if (firstCleaned == null) {
-                firstCleaned = cleaned;
+            String message = singleLineOutput ? extractCommitSubject(cleaned) : trimToCommitStart(cleaned);
+            if (message.isEmpty()) {
+                continue;
             }
-            if (isValidCommitMessage(cleaned)) {
-                return cleaned;
+            if (fallback.isEmpty()) {
+                fallback = message;
+            }
+            if (isValidCommitMessage(message)) {
+                return message;
             }
         }
-        return firstCleaned == null ? "" : firstCleaned;
+        return fallback;
     }
 
     /**
@@ -424,7 +437,7 @@ public class GenerateCommitMessageAction extends AnAction {
     }
 
     /**
-     * 关键字清洗链：去掉思考过程、标记行、代码围栏、重复行、正文标签等
+     * 关键字清洗链：去掉思考过程、标记行、代码围栏、AI 页脚、正文标签等
      */
     private String cleanCommitText(String content) {
         String normalized = content.replace("\r\n", "\n").replace('\r', '\n');
@@ -438,16 +451,170 @@ public class GenerateCommitMessageAction extends AnAction {
         }
 
         normalized = stripCodeFence(normalized);
-        normalized = normalizeAiFooter(normalized);
-        // 兜底：去掉提交信息之前残留的说明性文字，从第一行提交类型开始
-        normalized = stripLeadingReasoning(normalized);
-        // 去掉模型复述 prompt 模板造成的重复行
-        normalized = removeDuplicatedLines(normalized);
+        normalized = stripAiFooter(normalized);
         // 去掉模型自加的正文标签，如 "Body: xxx"
         normalized = stripBodyLabels(normalized);
         // 压缩多余空行
         normalized = normalized.replaceAll("\n{3,}", "\n\n");
         return normalized.trim();
+    }
+
+    /**
+     * 从清洗后的文本中只挑一行提交标题，丢弃正文、解释和多余空行。
+     * 中文输出时优先选含中文的类型行，避免模型先写英文草稿再改写时取到英文草稿。
+     */
+    private String extractCommitSubject(String content) {
+        if (content == null || content.isBlank()) {
+            return "";
+        }
+        String[] lines = content.split("\n");
+        boolean preferChinese = preferChineseOutput();
+        String firstValid = null;
+        for (String raw : lines) {
+            String line = sanitizeSubjectLine(raw);
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (!VALID_COMMIT_PATTERN.matcher(line).find()) {
+                continue;
+            }
+            if (firstValid == null) {
+                firstValid = line;
+            }
+            if (!preferChinese || containsChinese(line)) {
+                return line;
+            }
+        }
+        return firstValid != null ? firstValid : "";
+    }
+
+    /**
+     * 自定义模板时保留正文：从第一条合法提交标题开始截取，清理标题前的说明文字，后续正文原样保留
+     */
+    private String trimToCommitStart(String content) {
+        if (content == null || content.isBlank()) {
+            return "";
+        }
+        String[] lines = content.split("\n", -1);
+        boolean preferChinese = preferChineseOutput();
+        int firstValid = -1;
+        int chineseValid = -1;
+        String firstValidLine = null;
+        String chineseValidLine = null;
+        for (int i = 0; i < lines.length; i++) {
+            String line = sanitizeSubjectLine(lines[i]);
+            if (!VALID_COMMIT_PATTERN.matcher(line).find()) {
+                continue;
+            }
+            if (firstValid < 0) {
+                firstValid = i;
+                firstValidLine = line;
+            }
+            if (preferChinese && containsChinese(line)) {
+                chineseValid = i;
+                chineseValidLine = line;
+                break;
+            }
+        }
+        int start = chineseValid >= 0 ? chineseValid : firstValid;
+        if (start < 0) {
+            return "";
+        }
+        StringBuilder result = new StringBuilder(chineseValid >= 0 ? chineseValidLine : firstValidLine);
+        for (int i = start + 1; i < lines.length; i++) {
+            result.append('\n').append(lines[i].replaceAll("\\s+$", ""));
+        }
+        return result.toString().trim();
+    }
+
+    /**
+     * 去掉单行两端的 Markdown 标记、引号、列表符号、标签前缀等，再统一类型大小写
+     */
+    private String sanitizeSubjectLine(String raw) {
+        String line = raw == null ? "" : raw.trim();
+        if (line.isEmpty()) {
+            return "";
+        }
+        line = line.replaceFirst("^[>•·]+\\s*", "");
+        line = line.replaceFirst("^[-*+]\\s+", "");
+        line = line.replaceFirst("^\\d+[.)、]\\s*", "");
+        line = stripSurroundingFormatting(line);
+        line = line.replaceFirst("(?i)^(?:最终提交信息|最终\\s*commit\\s*message|commit\\s*message|提交信息|提交说明)\\s*[:：]\\s*", "");
+        line = stripFooterPrefixAndSuffix(line);
+        line = line.replaceFirst("^\\*\\*([^*]+?)\\*\\*\\s*", "$1 ");
+        line = line.replaceFirst("^`([^`]+?)`\\s*", "$1 ");
+        line = line.replaceAll("\\s+", " ").trim();
+        return normalizeCommitType(line);
+    }
+
+    private String stripSurroundingFormatting(String line) {
+        String result = line.trim();
+        boolean changed = true;
+        while (changed && result.length() >= 2) {
+            changed = false;
+            String next = result;
+            if (result.startsWith("**") && result.endsWith("**") && result.length() > 4) {
+                next = result.substring(2, result.length() - 2);
+            } else if (result.startsWith("__") && result.endsWith("__") && result.length() > 4) {
+                next = result.substring(2, result.length() - 2);
+            } else if (result.startsWith("`") && result.endsWith("`") && result.length() > 2) {
+                next = result.substring(1, result.length() - 1);
+            } else if (result.startsWith("\"") && result.endsWith("\"") && result.length() > 2) {
+                next = result.substring(1, result.length() - 1);
+            } else if (result.startsWith("“") && result.endsWith("”") && result.length() > 2) {
+                next = result.substring(1, result.length() - 1);
+            } else if (result.startsWith("'") && result.endsWith("'") && result.length() > 2) {
+                next = result.substring(1, result.length() - 1);
+            }
+            next = next.trim();
+            if (!next.equals(result)) {
+                result = next;
+                changed = true;
+            }
+        }
+        return result;
+    }
+
+    private String stripAiFooter(String content) {
+        StringBuilder kept = new StringBuilder();
+        for (String line : content.split("\n", -1)) {
+            String trimmed = line.trim();
+            if (!trimmed.isEmpty() && AI_FOOTER_ONLY_LINE_PATTERN.matcher(trimmed).matches()) {
+                continue;
+            }
+            kept.append(stripFooterPrefixAndSuffix(line)).append('\n');
+        }
+        return kept.toString().trim();
+    }
+
+    private String stripFooterPrefixAndSuffix(String line) {
+        String result = line.trim();
+        boolean changed = true;
+        while (changed && !result.isEmpty()) {
+            changed = false;
+            String next = result.replaceFirst(
+                    "(?i)^(?:[【\\[]\\s*AI\\s*辅助\\s*[】\\]]|AI\\s*辅助\\s*[*＊:：])\\s*[:：]?\\s*", "").trim();
+            if (!next.equals(result)) {
+                result = next;
+                changed = true;
+            }
+            Matcher suffix = AI_FOOTER_SUFFIX_PATTERN.matcher(result);
+            if (suffix.find()) {
+                result = result.substring(0, suffix.start()).trim();
+                changed = true;
+            }
+        }
+        return result.trim();
+    }
+
+    private String normalizeCommitType(String line) {
+        Matcher matcher = COMMIT_TYPE_PREFIX_PATTERN.matcher(line);
+        if (!matcher.find()) {
+            return line;
+        }
+        return line.substring(0, matcher.start(2))
+                + matcher.group(2).toLowerCase(Locale.ROOT)
+                + line.substring(matcher.end(2));
     }
 
     /**
@@ -472,53 +639,6 @@ public class GenerateCommitMessageAction extends AnAction {
     }
 
     /**
-     * 去掉重复出现的行：模型复述 prompt 模板时会把同一条提交信息写出多遍
-     */
-    private String removeDuplicatedLines(String content) {
-        if (content.isEmpty()) {
-            return content;
-        }
-        String[] lines = content.split("\n");
-        List<String> kept = new ArrayList<>();
-        Set<String> seenKeys = new LinkedHashSet<>();
-        for (String raw : lines) {
-            String line = raw.trim();
-            if (line.isEmpty()) {
-                if (!kept.isEmpty() && !kept.get(kept.size() - 1).isEmpty()) {
-                    kept.add("");
-                }
-                continue;
-            }
-            String key = normalizeForDuplicateCheck(line);
-            boolean duplicated = seenKeys.contains(key);
-            if (!duplicated) {
-                for (String prev : seenKeys) {
-                    // 该行以已出现过的内容结尾，说明前面只是残留了说明文字
-                    if (prev.length() >= 8 && key.endsWith(prev)) {
-                        duplicated = true;
-                        break;
-                    }
-                }
-            }
-            if (duplicated) {
-                continue;
-            }
-            seenKeys.add(key);
-            kept.add(line);
-        }
-        return String.join("\n", kept).trim();
-    }
-
-    /**
-     * 去重比较用的归一化：去掉空白、结尾标点，以及 REQ-123: 这类单号前缀
-     */
-    private String normalizeForDuplicateCheck(String line) {
-        String key = line.replaceAll("\\s+", "");
-        key = key.replaceFirst("^[A-Za-z][A-Za-z0-9]*[-_]\\d+[:：]?", "");
-        return key.replaceAll("[:：。.,，;；]+$", "");
-    }
-
-    /**
      * 去掉 think 标签及其内容，以及最后一个闭合标签之前的全部推理文本
      */
     private String stripThinking(String content) {
@@ -527,39 +647,8 @@ public class GenerateCommitMessageAction extends AnAction {
         return result;
     }
 
-    /**
-     * 从第一行符合提交类型规范的行开始截取，去掉前面的 "Let me ..." 之类说明。
-     * 配置为中文输出时优先选含中文的类型行，避免模型先写英文草稿、再改写中文时取到英文草稿。
-     */
-    private String stripLeadingReasoning(String content) {
-        if (content.isEmpty()) {
-            return content;
-        }
-        String[] lines = content.split("\n");
-        Pattern commitTypePattern = Pattern.compile(
-                "^\\s*(?:[A-Za-z][A-Za-z0-9]*[-_]\\d+[:：]?\\s*)?(feat|fix|docs|style|refactor|perf|test|chore)(\\([^)]*\\))?!?:\\s*\\S.*");
-        boolean preferChinese = preferChineseOutput();
-        int firstMatch = -1;
-        for (int i = 0; i < lines.length; i++) {
-            if (!commitTypePattern.matcher(lines[i]).matches()) {
-                continue;
-            }
-            if (firstMatch < 0) {
-                firstMatch = i;
-            }
-            if (preferChinese && containsChinese(lines[i])) {
-                return String.join("\n", java.util.Arrays.copyOfRange(lines, i, lines.length));
-            }
-        }
-        if (firstMatch >= 0) {
-            return String.join("\n", java.util.Arrays.copyOfRange(lines, firstMatch, lines.length));
-        }
-        return content;
-    }
-
     private boolean preferChineseOutput() {
-        String language = ApiKeySettings.getInstance().getCommitLanguage();
-        return language != null && (language.toLowerCase().contains("chinese") || language.contains("中文"));
+        return PromptUtil.isChinese(PromptUtil.currentLanguage());
     }
 
     private boolean containsChinese(String text) {
@@ -623,32 +712,5 @@ public class GenerateCommitMessageAction extends AnAction {
             result = result.substring(0, lastFenceIndex);
         }
         return result.trim();
-    }
-
-    private String normalizeAiFooter(String content) {
-        String[] footerMarkers = {
-                "【AI 辅助】",
-                "【AI辅助】",
-                "AI 辅助",
-                "AI辅助"
-        };
-
-        int footerIndex = -1;
-        for (String marker : footerMarkers) {
-            int index = content.indexOf(marker);
-            if (index >= 0 && (footerIndex < 0 || index < footerIndex)) {
-                footerIndex = index;
-            }
-        }
-        if (footerIndex < 0) {
-            return content;
-        }
-
-        return content.substring(0, footerIndex).trim() + "\n\n【AI辅助】*";
-    }
-
-    @Override
-    public @NotNull ActionUpdateThread getActionUpdateThread() {
-        return ActionUpdateThread.BGT;
     }
 }

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.yohannzhang"
-version = "2.1.5"
+version = "2.4.2"
 
 repositories {
     mavenCentral()
@@ -13,25 +13,23 @@ repositories {
 }
 
 intellij {
-    version.set("2022.2")
+    version.set("2021.3")
     type.set("IU") // 使用 IntelliJ IDEA Ultimate
-    plugins = ["Git4Idea", "com.intellij.java"]
+    plugins = ["Git4Idea"]
 }
 
-patchPluginXml.sinceBuild.set("222.4167.29")
+patchPluginXml.sinceBuild.set("213")
 patchPluginXml.untilBuild.set(provider { null })
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    sourceCompatibility = '17'
-    targetCompatibility = '17'
+    options.release.set(11)
     buildSearchableOptions.enabled = false
 }
 
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
-    implementation 'org.commonmark:commonmark:0.22.0'
-    implementation 'org.commonmark:commonmark-ext-gfm-tables:0.22.0'
+    implementation 'org.yaml:snakeyaml:2.2'
 }
 
 runIde {

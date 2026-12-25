@@ -3,6 +3,7 @@ package com.yohannzhang.aigit.util;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
+import com.yohannzhang.aigit.dsh.DshRuntime;
 
 /**
  * IdeaDialogUtil
@@ -19,18 +20,16 @@ public class IdeaDialogUtil {
         ApplicationManager.getApplication().invokeLater(() -> Messages.showErrorDialog(project, message, title));
     }
 
-    public static void handleModuleNecessaryConfigIsWrong(Project project) {
-        Messages.showWarningDialog(project, "Please check the necessary configuration.",
-                "Necessary Configuration Error");
+    /**
+     * 生成提交信息依赖本机 dsh，找不到时提示安装
+     */
+    public static void handleDshNotFound(Project project) {
+        showWarning(project, DshRuntime.notFoundMessage(), "dsh Not Found");
     }
 
     public static void handleNoChangesSelected(Project project) {
         Messages.showWarningDialog(project, "No changes selected. Please select files to commit.",
                 "No Changes Selected");
-    }
-
-    public static void handleGenerationError(Project project, String errorMessage) {
-        IdeaDialogUtil.showError(project, "Error generating commit message: " + errorMessage, "Error");
     }
 
 }

@@ -1,105 +1,134 @@
-# DSH Pilot — IntelliJ IDEA AI 编程助手
+# DSH Pilot — JetBrains IDE AI 编程助手
 
-DSH Pilot 是一款基于 AI 的 IntelliJ IDEA 插件，将 AI 能力直接融入你的开发流程，聚焦两个核心功能：一键生成规范的 Git 提交信息，以及在工具窗口中与 AI 进行上下文相关的编程对话。插件基于 dsh 构建，支持多种主流大模型，界面简洁，开箱即用。
-
-
-## 与 dsh 的关系
-
-DSH Pilot 是 dsh（DeepSeek Harness）在 IntelliJ IDEA 里的扩展，对话能力由 dsh 智能体驱动。首次使用时会自动准备 dsh 运行环境，不需要单独安装 dsh；本机需要 Node.js 20 及以上版本。
-
-在 IDE 内可用：
-
-- 多轮智能体对话，工具调用（读写项目文件、执行命令）
-- 技能（skills）与上下文自动压缩
-- 会话持久化，历史会话可回看
-- 斜杠命令：`/fix`、`/explain`、`/comment`、`/test`、`/d2c`、`/clear`、`/model`、`/export`、`/help`
-
-不可用：dsh Web 端独有的交互命令（`/compact`、`/goal`、`/plan`、`/permission`），因为 IDE 集成走的是 ACP 通道，这些命令依赖 Web 端的 RPC。菜单里保留入口，点击会提示不支持。
-
-### 运行环境
-
-- 插件自带 dsh 运行时，首次打开工具窗口会自动准备，不需要手动安装 dsh
-- 本机已装 dsh **0.1.5 及以上**版本会直接复用，不重复下载
-- 更早的版本（如 0.1.0、0.1.1）不会自动创建 ACP profile，启动即失败，插件会自动跳过并改用自带运行时
-- 本机需要 Node.js 20 及以上版本
-- 内网环境可在设置中配置 `dsh npm registry`、`dsh version`、`dsh runtime dir`，运行时目录默认 `~/.aicodemaster/runtime`
-
-### 常见问题
-
-- **首次打开一直停在“正在准备 dsh 运行环境”**：检查本机 Node 版本是否 20+，以及 npm 源（内网需在设置里配置）是否可达
-- **提示“本机 dsh 版本过旧”**：这是正常行为，插件会自行安装新版运行时；也可以执行 `npm i -g @deepseek-ai/dsh@latest` 升级后重开工具窗口
-- **启动报 `prepareProfile` / `profile` 相关错误**：多为复用了过旧的 dsh，升级全局 dsh 或在设置里指定 `dsh version` 即可
-
+DSH Pilot 是 dsh（DeepSeek Harness）的 IntelliJ 平台扩展，把 dsh 的模型配置、AI 提交信息生成与 Web 智能体界面接入 IntelliJ IDEA、PyCharm 等 JetBrains IDE。插件不再维护独立的模型设置页，模型、接口地址与 API 密钥统一沿用本机 dsh 的配置。
 
 ## 功能特点
 
-- **dsh 智能体对话**：基于 dsh 的对话窗口，支持工具调用（读写项目文件、执行命令）与技能
-- **斜杠命令**：`/fix`、`/explain`、`/comment`、`/test`、`/d2c` 等代码相关操作，输入 `/` 即可使用
-- **上下文文件**：可添加项目文件作为对话上下文，让回答更精准
-- **模型切换**：对话窗口内直接切换模型，与设置页面保持一致
-- **会话历史**：多轮对话自动保留，可在历史会话间切换
-- **AI 生成提交信息**：分析 Git 代码变更，一键生成简洁、规范的提交信息
-- **回答代码高亮**：支持代码高亮显示、一键复制与 Markdown 表格
-- **多模型支持**：支持 OpenAI、Gemini、DeepSeek、阿里云百炼、SiliconFlow、Ollama、vLLM 等
+- **AI 生成提交信息**
+  - 在 Git 提交面板中分析已勾选的变更（包含新增、修改、删除文件摘要），一键生成规范提交信息。
+  - 优先读取 dsh 的模型路由与凭据直接调用模型 API，省去 dsh 冷启动；配置无法解析、路由不支持或直连失败时，自动回退到 `dsh --profile headless`，并通过 stdin 传入完整提示词；旧版 dsh 不支持 stdin 时自动改用位置参数重试（Windows 下直接由 node 启动 `bin.js`，避开 cmd.exe 限制）。
+  - 支持 DeepSeek Messages 协议，以及 pi-ai 的 `openai-completions`、`anthropic-messages` 协议。
+  - 支持自定义提示词模板、输出语言，以及工程根目录的 `commit-prompt.txt`。
+  - 默认模板生成单行提交信息，自定义模板可保留多行正文；自动清理思考过程、代码围栏和模型添加的 AI 标记，并统一以 `【AI辅助】` 结尾。
+  - 生成结果自动带当前分支名前缀，格式为 `分支名:提交信息`，例如 `main:fix: 修复登录时的空指针异常【AI辅助】`。
+  - 生成过程中按钮会切换为 `Stop Generation` 可用于取消；格式不合规时自动重试一次。
+- **dsh Web 窗口**
+  - 在右侧工具栏打开 DSH Pilot 工具窗口，插件在后台启动 `dsh --profile web` 并同时初始化 JCEF 加载其 Web UI，缩短首次进入等待。
+  - 当前项目会注册为 dsh 工作区，页面加载完成后自动选中，无需手动选择目录（存储格式不匹配时会跳过预置，可在 Web UI 中手动选择）。
+  - 启动页与错误页自动跟随 IDE 主题配色和字体；启动失败时可点击“重试启动”或“复制诊断信息”。
+  - 多轮对话、工具调用（读写项目文件、执行命令）、技能、斜杠命令与会话历史与 dsh Web 端保持一致。
+- **轻量配置**
+  - 设置页只保存提交信息提示词、输出语言与可选的 dsh 路径，不保存 API 密钥或模型配置。
+
+## 与 dsh 的关系
+
+DSH Pilot 是 dsh 在 IntelliJ IDEA 里的扩展，不内置 dsh 运行时，也不维护第二套模型设置：
+
+- 需要在终端里安装并配置好 dsh，插件会从登录 shell、Windows 注册表 PATH、PATH 及常见安装目录中查找 `dsh` 可执行文件。
+- 模型、接口地址与 API 密钥全部来自 dsh 自己的配置（`$DSH_HOME` 或 `~/.dsh`，以及登录 shell 环境变量）。
+- 提交信息生成会读取 `$DSH_HOME/profiles/web/cordis.patch.yml` 与 `$DSH_HOME/cordis.patch.yml` 中的默认模型路由；凭据按「进程 / 登录 shell 环境变量 → `$DSH_HOME/.credentials.yaml` → 项目 `.env` → `$DSH_HOME/.env`」的顺序解析。
+- Web 窗口由本机 `dsh --profile web` 提供界面与智能体能力，插件只负责启动进程、获取访问地址并加载到 IDE。
+
+## 环境要求
+
+- IntelliJ 平台 2021.3 及以上版本（IntelliJ IDEA、PyCharm 等均可），并启用 Git 插件
+- 本机已安装 dsh **0.1.5 及以上版本**，且终端中可以直接执行：
+  ```bash
+  npm i -g @deepseek-ai/dsh
+  ```
+- Node.js 20 及以上版本
+- 已在 dsh 中配置好可用的模型、接口地址与 API 密钥
+- Web 窗口需要 IDE 支持 JCEF（部分发行版需启用 JCEF 插件）
+
+安装或修改 dsh / Node 环境变量后，如果插件仍提示未找到 dsh，重启 IDE 让插件重新探测即可；Windows 下如 dsh 安装在自定义目录，可设置环境变量 `DSH_PATH` 指向 `dsh.cmd` 的完整路径后重启 IDE。
 
 ## 安装方法
 
-1. 打开 IntelliJ IDEA
-2. 进入 `File > Settings > Plugins` (Windows/Linux) 或 `IntelliJ IDEA > Preferences > Plugins` (Mac)
-3. 点击 `Marketplace` 选项卡
-4. 搜索 "DSH Pilot"
-5. 点击 `Install` 安装插件
-6. 安装完成后点击 `Restart IDE` 重启 IDE
-7. 升级插件时先卸载旧版本再安装，避免 IDEA 提示插件来源冲突
+### 从 Marketplace 安装
 
-首次打开工具窗口会自动准备 dsh 运行环境，需要本机有 Node.js 20 及以上版本。
+1. 打开 IntelliJ IDEA
+2. 进入 `File > Settings > Plugins`（Windows/Linux）或 `IntelliJ IDEA > Preferences > Plugins`（macOS）
+3. 打开 `Marketplace` 选项卡，搜索 `DSH Pilot`
+4. 点击 `Install`，安装完成后重启 IDE
+5. 升级时建议先卸载旧版本再安装，避免 IDEA 提示插件来源冲突
+
+### 本地构建安装
+
+需要 JDK 17；产物按 Java 11 编译，兼容 2021.3 及以上版本的 IDE 运行时：
+
+```bash
+./gradlew buildPlugin
+```
+
+产物位于 `build/distributions/DSH Pilot-<version>.zip`，在 `Settings > Plugins` 中点击齿轮菜单选择 `Install Plugin from Disk...` 安装即可。
 
 ## 使用方法
 
-1. 安装并重启 IDE 后，在右侧工具栏打开 "DSH Pilot" 工具窗口
-2. 在底部输入框输入问题，回车发送
-3. 输入 `/` 可打开斜杠命令面板，例如 `/fix` 修复选中的代码、`/explain` 解释代码、`/test` 生成测试
-4. 输入框右下角可切换当前模型，可选模型来自设置页面配置
-5. 需要引用项目文件时，通过输入区的上下文入口添加文件
-6. 在提交面板点击「Generate AI Commit Message」，根据 Git 变更生成提交信息
+### 生成提交信息
 
-## 界面介绍
+1. 打开 Git 提交面板，勾选要提交的变更
+2. 点击提交信息框旁的 `Generate AI Commit Message`
+3. 等待生成完成，结果会自动写入提交信息框；生成过程中可点击 `Stop Generation` 取消
+4. 默认生成单行规范提交信息并带当前分支前缀，例如：
+   ```text
+   main:fix: 修复登录时的空指针异常【AI辅助】
+   ```
 
-插件界面主要分为三部分：
+如果使用了要求多行正文的自定义提示词模板，结果会保留标题与正文，并同样带分支前缀与 `【AI辅助】` 结尾：
 
-1. **对话区**：展示提问与回答，支持代码高亮、代码块复制、Markdown 表格
-2. **输入区**：输入问题与上下文文件，右侧为发送/停止按钮
-3. **快捷键行**：斜杠命令入口、上下文入口、模型切换入口
+```text
+main:docs: 更新 README 并补充使用说明
+
+- 重写插件介绍与功能说明
+- 补充提交信息生成与 dsh Web 窗口配置步骤
+
+【AI辅助】
+```
+
+### 使用 dsh Web 窗口
+
+1. 点击 IDE 右侧工具栏的 `DSH Pilot`
+2. 插件会启动本机 `dsh --profile web`，等待其输出访问地址后加载 Web UI
+3. 当前项目会自动注册并选为 dsh 工作区，可直接开始对话、使用工具与斜杠命令
+4. 关闭工具窗口或退出 IDE 时，插件会结束由它启动的 dsh 进程
 
 ## 配置说明
 
-1. 打开 `Settings > Tools > DSH Pilot`
-2. 配置模型服务：接口地址、API 密钥、模型名
-3. 选择当前使用的模型，保存后工具窗的模型入口会同步更新
-4. 内网环境可配置 dsh 的 npm 源、版本与运行时目录，留空则使用默认值
-5. 点击 `OK` 或 `Apply` 保存
+### 插件设置
 
-## 示例
+打开 `Settings > Tools > DSH Pilot`：
 
-使用 AI 生成提交信息：
+- **提示词模板**：`{diff}` 表示 Git 变更内容，`{language}` 表示输出语言；模板缺少占位符时插件会自动补齐
+- **输出语言**：支持 English、Chinese、Japanese、Korean、French、Spanish、German、Russian、Arabic、Portuguese
+- **优先使用工程根目录的 `commit-prompt.txt`**：勾选且文件存在时，优先读取该文件内容作为模板
+- **dsh 路径**：留空自动探测；Windows 可填写 `dsh.cmd` 的完整路径，点击“检测”可查看解析结果与版本
+- **恢复默认提示词**：一键恢复内置默认模板
 
-```text
-main:docs: 更新 README.md 并调整图片引用
+> 说明：旧版 AI Code Master 的自定义提示词保存在旧设置文件中，不会自动迁移到 DSH Pilot。如果你之前自定义过提示词，需要在上述设置页重新填写。
 
-更新 README.md 文件，新增智能问答和代码优化示例的图片引用：
-- 替换 img_4.png 的说明内容
-- 添加 img_6.png 作为代码优化示例的展示
+### dsh 配置
 
-确保文档更准确地反映项目功能与示例。
-```
+插件不提供模型设置页，模型相关配置请在 dsh 中完成。常见配置位置：
 
-对话窗口中可直接提问，也可用斜杠命令，例如输入 `/explain` 解释选中的代码、`/fix` 给出修复建议；回答中的代码块支持一键复制。
+- 工作目录：`$DSH_HOME`，未设置时默认为 `~/.dsh`
+- 模型路由：`$DSH_HOME/profiles/web/cordis.patch.yml`、`$DSH_HOME/cordis.patch.yml`
+- 凭据：环境变量（登录 shell）、`$DSH_HOME/.credentials.yaml`、项目 `.env`、`$DSH_HOME/.env`
 
+可先在终端确认 `dsh --profile web` 能正常打开并完成模型配置，再在 IDE 中使用。
+
+## 常见问题
+
+- **提示“未找到 dsh”**：确认终端中执行 `dsh --version` 正常；Windows 下确认 `dsh.cmd` 可用，插件会读取注册表 PATH 并扫描常见 Node 目录，如仍找不到可在 `Settings > Tools > DSH Pilot` 指定 dsh 路径或设置 `DSH_PATH`，重启 IDE 后重试。
+- **生成提交信息较慢或报错**：如果无法直连模型，插件会回退到 `dsh --profile headless`，可先检查 dsh 配置与凭据是否可用。
+- **生成结果变成问候语或无关内容**：通常说明模型没有按提交信息任务回答，常见于 vLLM 直连失败后回退到 `dsh --profile headless`。插件会拒绝非法格式并提示错误；可在 `Help > Show Log` 中搜索 `提交信息直连模型`、`回退 headless` 与 `原始返回`，确认实际走的路径。使用 vLLM 时请确保 dsh 的 `llm-pi-ai` 路由已配置 `api: openai-completions`、以 `/v1` 结尾的 `baseURL` 和可用凭据。
+- **提示词没有生效**：确认保存了 `Settings > Tools > DSH Pilot` 的修改；若勾选了优先使用 `commit-prompt.txt`，检查工程根目录是否存在该文件；旧版 AI Code Master 的提示词不会自动迁移。
+- **dsh Web 窗口启动失败**：在终端执行 `dsh --profile web` 检查是否正常；确认 Node.js 20+ 与 JCEF 可用，并查看 IDE 日志中的 `[dsh web]` 输出。旧版 dsh 不支持 `--no-open` 时，插件会自动去掉该参数重试；错误页可点击“重试启动”或“复制诊断信息”。
+- **IntelliJ 2021.3 白屏**：2021.3 自带 JCEF（Chromium 89）不支持 dsh 前端的新语法和 API，插件会自动启用兼容模式改写脚本并注入 polyfill。如果仍显示空白或报错，请点击错误页的“复制诊断信息”查看 JCEF 版本与浏览器控制台错误；若 IDE 未启用 JCEF，可在 `Settings > Plugins` 中确认 JCEF 插件可用。
+- **变更过大**：为控制耗时，提交信息生成最多读取约 20000 字符的 diff，超出部分会截断，建议拆分为较小的提交。
 
 ## 贡献与反馈
 
-如果你在使用过程中遇到问题或有改进建议，请提交 issue 到我们的 GitHub
-仓库：[https://github.com/zhangyanhui/AICodeMaster](https://github.com/zhangyanhui/AICodeMaster)
+如果你在使用过程中遇到问题或有改进建议，请提交 issue 到我们的 GitHub 仓库：[https://github.com/zhangyanhui/AICodeMaster](https://github.com/zhangyanhui/AICodeMaster)
 
 我们欢迎任何形式的贡献，包括但不限于：
 
@@ -123,4 +152,3 @@ main:docs: 更新 README.md 并调整图片引用
 本项目是在以下开源项目上进行的改造，在此表示感谢：
 
 - [AIGitCommit](https://github.com/HMYDK/AIGitCommit)
-
